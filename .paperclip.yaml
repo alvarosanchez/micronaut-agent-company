@@ -4,91 +4,7 @@ company:
   attachmentMaxBytes: 10485760
   requireBoardApprovalForNewAgents: false
 agents:
-  ceo:
-    adapter:
-      type: claude_local
-      config:
-        engine: auto
-        model: claude-opus-5-5
-        effort: medium
-        dangerouslySkipPermissions: true
-        permissionMode: approve-all
-        timeoutSec: 7200
-        graceSec: 20
-    runtime:
-      heartbeat:
-        maxConcurrentRuns: 1
-  product-manager:
-    adapter:
-      type: claude_local
-      config:
-        engine: auto
-        model: claude-opus-5-5
-        effort: medium
-        dangerouslySkipPermissions: true
-        permissionMode: approve-all
-        timeoutSec: 7200
-        graceSec: 20
-    runtime:
-      heartbeat:
-        maxConcurrentRuns: 1
-  architect:
-    adapter:
-      type: claude_local
-      config:
-        engine: auto
-        model: claude-fable-5-1
-        effort: high
-        dangerouslySkipPermissions: true
-        permissionMode: approve-all
-        timeoutSec: 7200
-        graceSec: 20
-    runtime:
-      heartbeat:
-        maxConcurrentRuns: 1
-  qa-engineer:
-    adapter:
-      type: claude_local
-      config:
-        engine: auto
-        model: claude-opus-5-5
-        effort: medium
-        dangerouslySkipPermissions: true
-        permissionMode: approve-all
-        timeoutSec: 7200
-        graceSec: 20
-    runtime:
-      heartbeat:
-        maxConcurrentRuns: 1
-  security-engineer:
-    adapter:
-      type: claude_local
-      config:
-        engine: auto
-        model: claude-opus-5-5
-        effort: high
-        dangerouslySkipPermissions: true
-        permissionMode: approve-all
-        timeoutSec: 7200
-        graceSec: 20
-    runtime:
-      heartbeat:
-        maxConcurrentRuns: 1
-  micronaut-engineer:
-    adapter:
-      type: claude_local
-      config:
-        engine: auto
-        model: claude-opus-5-5
-        effort: medium
-        dangerouslySkipPermissions: true
-        permissionMode: approve-all
-        timeoutSec: 7200
-        graceSec: 20
-    runtime:
-      heartbeat:
-        maxConcurrentRuns: 1
-  code-reviewer:
+  reviewer:
     adapter:
       type: codex_local
       config:
@@ -96,69 +12,8 @@ agents:
         model: gpt-6-astra
         modelReasoningEffort: high
         dangerouslyBypassApprovalsAndSandbox: true
-        timeoutSec: 7200
+        timeoutSec: 1800
         graceSec: 20
     runtime:
       heartbeat:
-        maxConcurrentRuns: 1
-  technical-writer:
-    adapter:
-      type: claude_local
-      config:
-        engine: auto
-        model: claude-sonnet-5
-        effort: medium
-        dangerouslySkipPermissions: true
-        permissionMode: approve-all
-        timeoutSec: 7200
-        graceSec: 20
-    runtime:
-      heartbeat:
-        maxConcurrentRuns: 1
-routines:
-  monthly-product-discovery:
-    status: active
-    triggers:
-      - kind: schedule
-        label: Monthly Product Discovery
-        cronExpression: "0 1 1 * *"
-        timezone: Europe/Madrid
-  monthly-security-deep-scan:
-    status: active
-    triggers:
-      - kind: schedule
-        label: Monthly Security Deep Scan
-        cronExpression: "0 1 5 * *"
-        timezone: Europe/Madrid
-  monthly-user-guide-review:
-    status: active
-    triggers:
-      - kind: schedule
-        label: Monthly User Guide Review
-        cronExpression: "0 1 10 * *"
-        timezone: Europe/Madrid
-  monthly-guide-topic-discovery:
-    status: active
-    triggers:
-      - kind: schedule
-        label: Monthly Guide Topic Discovery
-        cronExpression: "0 1 15 * *"
-        timezone: Europe/Madrid
-  monthly-ceo-self-improvement:
-    status: active
-    triggers:
-      - kind: schedule
-        label: Monthly CEO Self-Improvement
-        cronExpression: "0 3 20 * *"
-        timezone: Europe/Madrid
-  training:
-    status: active
-    triggers:
-      - kind: schedule
-        label: Training
-        cronExpression: "0 2 25 * *"
-        timezone: Europe/Madrid
-tasks:
-  verify-imported-company-instance:
-    status: todo
-    priority: high
+        maxConcurrentRuns: 2

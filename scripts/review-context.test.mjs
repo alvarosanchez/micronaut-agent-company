@@ -1,0 +1,156 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+
+import {
+  classifyPath,
+  markReviewed,
+  parseArgs,
+  prepareReviewContext,
+} from "../skills/micronaut-pr-review/scripts/review-context.mjs";
+
+function sh(cwd, ...args) {
+  return execFileSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com",
+      GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com",
+    },
+  }).trim();
+}
+
+function write(dir, file, content) {
+  mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+  writeFileSync(path.join(dir, file), content);
+}
+
+/** A local "GitHub": a bare origin with a base branch and refs/pull/7/head. */
+function createOrigin() {
+  const root = mkdtempSync(path.join(os.tmpdir(), "review-context-"));
+  const work = path.join(root, "work");
+  const origin = path.join(root, "origin.git");
+  mkdirSync(work);
+  sh(work, "init", "--quiet", "-b", "4.9.x");
+  write(work, "src/main/java/io/micronaut/Foo.java", "class Foo {}\n");
+  write(work, "AGENTS.md", "# Repo rules\nNo wildcard imports.\n");
+  sh(work, "add", ".");
+  sh(work, "commit", "--quiet", "-m", "base");
+  sh(root, "init", "--quiet", "--bare", origin);
+  sh(work, "remote", "add", "origin", origin);
+  sh(work, "push", "--quiet", "origin", "4.9.x");
+  sh(work, "checkout", "--quiet", "-b", "fix");
+  const pushPr = () => sh(work, "push", "--quiet", "--force", "origin", "HEAD:refs/pull/7/head");
+  const commit = (files, message) => {
+    for (const [file, content] of Object.entries(files)) write(work, file, content);
+    sh(work, "add", ".");
+    sh(work, "commit", "--quiet", "-m", message);
+    pushPr();
+    return sh(work, "rev-parse", "HEAD");
+  };
+  return { root, work, origin, commit };
+}
+
+function optionsFor(fixture, extra = []) {
+  return parseArgs([
+    "--repo", "micronaut-projects/micronaut-core", "--pr", "7", "--base", "4.9.x",
+    "--state-dir", path.join(fixture.root, "state"), "--remote-url", fixture.origin, ...extra,
+  ]);
+}
+
+test("classifyPath sorts changed files into review areas", () => {
+  assert.equal(classifyPath("inject/src/main/java/io/micronaut/A.java"), "main");
+  assert.equal(classifyPath("http/src/test/groovy/io/micronaut/ASpec.groovy"), "tests");
+  assert.equal(classifyPath("test-suite-kotlin/src/main/kotlin/A.kt"), "tests");
+  assert.equal(classifyPath("src/main/docs/guide/index.adoc"), "docs");
+  assert.equal(classifyPath("gradle/libs.versions.toml"), "build");
+  assert.equal(classifyPath("http/build.gradle.kts"), "build");
+  assert.equal(classifyPath(".github/workflows/gradle.yml"), "ci");
+  assert.equal(classifyPath("gradle/wrapper/gradle-wrapper.jar"), "generated");
+  assert.equal(classifyPath("docs/package-lock.json"), "generated");
+});
+
+test("parseArgs validates input and refuses option injection", () => {
+  assert.throws(() => parseArgs(["--repo", "core", "--pr", "1", "--base", "main"]), /owner\/repo/);
+  assert.throws(() => parseArgs(["--repo", "a/b", "--pr", "x", "--base", "main"]), /pull request number/);
+  assert.throws(() => parseArgs(["--repo", "a/b", "--pr", "1", "--base", "main..x"]), /base branch/);
+  assert.throws(() => parseArgs(["--repo", "a/b", "--pr", "1", "--base", "main", "--head", "--full"]), /needs a value/);
+  assert.throws(() => parseArgs(["--mark-reviewed", "--repo", "a/b", "--pr", "1", "--head", "abc1234"]), /40-character/);
+});
+
+test("prepares the full diff first, then only the change since the last review", async () => {
+  const fixture = createOrigin();
+  const first = fixture.commit({
+    "src/main/java/io/micronaut/Foo.java": "class Foo { int x; }\n",
+    "src/test/java/io/micronaut/FooTest.java": "class FooTest {}\n",
+    "gradle/verification-metadata.xml": "<x/>\n",
+  }, "first");
+
+  const full = await prepareReviewContext(optionsFor(fixture, ["--head", first.slice(0, 12)]));
+  assert.equal(full.status, "ready");
+  assert.equal(full.mode, "full");
+  assert.equal(full.head, first);
+  assert.deepEqual(full.files.map((file) => [file.path, file.area]), [
+    ["gradle/verification-metadata.xml", "generated"],
+    ["src/main/java/io/micronaut/Foo.java", "main"],
+    ["src/test/java/io/micronaut/FooTest.java", "tests"],
+  ]);
+  const diff = await readFile(full.diffPath, "utf8");
+  assert.match(diff, /int x;/);
+  assert.doesNotMatch(diff, /verification-metadata/, "generated files stay out of the diff");
+  assert.match(await readFile(full.agentsMdPath, "utf8"), /No wildcard imports/);
+  assert.equal(full.overBudget, false);
+
+  await markReviewed(parseArgs([
+    "--mark-reviewed", "--repo", "micronaut-projects/micronaut-core", "--pr", "7", "--head", first,
+    "--state-dir", path.join(fixture.root, "state"),
+  ]));
+  assert.equal((await prepareReviewContext(optionsFor(fixture))).status, "already_reviewed");
+
+  const second = fixture.commit({ "src/main/java/io/micronaut/Bar.java": "class Bar {}\n" }, "second");
+  assert.equal((await prepareReviewContext(optionsFor(fixture, ["--head", first]))).status, "stale");
+
+  const incremental = await prepareReviewContext(optionsFor(fixture, ["--head", second]));
+  assert.equal(incremental.mode, "incremental");
+  assert.equal(incremental.from, first);
+  assert.deepEqual(incremental.files.map((file) => file.path), ["src/main/java/io/micronaut/Bar.java"]);
+
+  const forced = await prepareReviewContext(optionsFor(fixture, ["--full", "--budget", "1000"]));
+  assert.equal(forced.mode, "full");
+  assert.equal(forced.files.length, 4);
+});
+
+test("falls back to the full diff after a force push or a merge from the base branch", async () => {
+  const fixture = createOrigin();
+  const first = fixture.commit({ "src/main/java/io/micronaut/Foo.java": "class Foo { int x; }\n" }, "first");
+  const state = path.join(fixture.root, "state");
+  const mark = (head) => markReviewed(parseArgs([
+    "--mark-reviewed", "--repo", "micronaut-projects/micronaut-core", "--pr", "7", "--head", head, "--state-dir", state,
+  ]));
+  await mark(first);
+
+  sh(fixture.work, "reset", "--quiet", "--hard", "4.9.x");
+  fixture.commit({ "src/main/java/io/micronaut/Foo.java": "class Foo { long x; }\n" }, "rewritten");
+  const forcePushed = await prepareReviewContext(optionsFor(fixture));
+  assert.equal(forcePushed.mode, "full");
+  assert.match(forcePushed.note, /force push/);
+
+  await mark(forcePushed.head);
+  sh(fixture.work, "checkout", "--quiet", "4.9.x");
+  write(fixture.work, "README.md", "base change\n");
+  sh(fixture.work, "add", ".");
+  sh(fixture.work, "commit", "--quiet", "-m", "base moves");
+  sh(fixture.work, "push", "--quiet", "origin", "4.9.x");
+  sh(fixture.work, "checkout", "--quiet", "fix");
+  sh(fixture.work, "merge", "--quiet", "--no-edit", "4.9.x");
+  sh(fixture.work, "push", "--quiet", "--force", "origin", "HEAD:refs/pull/7/head");
+  const merged = await prepareReviewContext(optionsFor(fixture));
+  assert.equal(merged.mode, "full");
+  assert.match(merged.note, /merge commit/);
+  assert.deepEqual(merged.files.map((file) => file.path), ["src/main/java/io/micronaut/Foo.java"], "base-branch changes are not part of the review");
+});
