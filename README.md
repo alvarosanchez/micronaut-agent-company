@@ -31,10 +31,11 @@ Intake triage and bug-report verification follow in micronaut-agent-company#136.
 
 Requires a Paperclip instance with a paperclip-github-plugin release that has GitHub App sign-in, webhook routes and the memory tools, and the Codex CLI signed in on the host.
 
-1. Import the package:
+1. Import a release of the package with Paperclip's own CLI, from any machine with Node 24 and a board login to the instance:
 
    ```bash
-   npx paperclipai company import https://github.com/alvarosanchez/micronaut-agent-company
+   npx paperclipai company import alvarosanchez/micronaut-agent-company --ref v4.0.0 --target new --dry-run
+   npx paperclipai company import alvarosanchez/micronaut-agent-company --ref v4.0.0 --target new
    ```
 
 2. In the plugin's settings for the company, choose **GitHub App** access and enter the Cliponaut App's ID and private key.
@@ -65,6 +66,18 @@ Requires a Paperclip instance with a paperclip-github-plugin release that has Gi
    ```
 
 5. Give the Reviewer a tool-access grant for the plugin tools listed in `skills/paperclip-plugin-tools/SKILL.md`.
+
+## Updating
+
+The package is the source of truth; no plugin syncs it. After a release, apply it to the live company with Paperclip's import:
+
+```bash
+npx paperclipai company import alvarosanchez/micronaut-agent-company --ref v<version> \
+  --target existing --company-id <company id> --collision replace --dry-run
+# then the same command without --dry-run
+```
+
+`replace` updates agents and skills with the same name in place, so the Reviewer keeps its agent id and the event routes keep working. It also overwrites edits made to them in the Paperclip UI. Renaming an agent creates a new one: update the event routes to its new id and remove the old agent by hand.
 
 ## Development
 
