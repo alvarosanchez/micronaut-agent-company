@@ -1,0 +1,297 @@
+#!/usr/bin/env node
+// Prepares what the Reviewer reads for one pull request, with no model call and no GitHub token:
+// a blobless mirror of the public repository, the diff to review (only the change since the last
+// reviewed commit when that is safe), lock files and generated files left out, a per-file area
+// summary and a size check against a fixed budget. `--mark-reviewed` records the reviewed head so
+// the next run reviews only what changed after it.
+import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import process from "node:process";
+import { promisify } from "node:util";
+
+const run = promisify(execFile);
+
+export const DEFAULT_BUDGET_CHARS = 120_000;
+export const AGENTS_MD_MAX_CHARS = 20_000;
+
+/** Paths whose diff nobody reviews by hand. They are listed, but left out of the diff. */
+export const EXCLUDED_PATH_PATTERNS = [
+  /(^|\/)package-lock\.json$/,
+  /(^|\/)yarn\.lock$/,
+  /(^|\/)pnpm-lock\.yaml$/,
+  /\.lock$/,
+  /\.lockfile$/,
+  /(^|\/)gradle\/wrapper\//,
+  /(^|\/)gradlew(\.bat)?$/,
+  /(^|\/)gradle\/verification-metadata\.xml$/,
+  /(^|\/)build\/generated\//,
+  /(^|\/)src\/generated\//,
+  /\.min\.(js|css)$/,
+];
+
+const USAGE = `Usage:
+  review-context.mjs --repo owner/repo --pr <number> --base <branch> [--head <sha>] [--budget <chars>]
+  review-context.mjs --mark-reviewed --repo owner/repo --pr <number> --head <sha>
+
+Options:
+  --state-dir <dir>    Mirror and state location (default: $MICRONAUT_REVIEW_STATE_DIR or ~/.cache/micronaut-pr-review)
+  --remote-url <url>   Clone source (default: https://github.com/<repo>.git)
+  --full               Ignore the last reviewed commit and prepare the whole pull request diff
+
+Prints one JSON object. "status" is "ready", "stale" (the pull request has a newer head than --head),
+or "already_reviewed" (--head was reviewed before).`;
+
+export function parseArgs(argv) {
+  const options = { budget: DEFAULT_BUDGET_CHARS, full: false, markReviewed: false };
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    const value = () => {
+      const next = argv[index + 1];
+      if (next === undefined || next.startsWith("--")) {
+        throw new Error(`${arg} needs a value.`);
+      }
+      index += 1;
+      return next;
+    };
+    switch (arg) {
+      case "--repo": options.repo = value().toLowerCase(); break;
+      case "--pr": options.pr = Number(value()); break;
+      case "--base": options.base = value(); break;
+      case "--head": options.head = value().toLowerCase(); break;
+      case "--budget": options.budget = Number(value()); break;
+      case "--state-dir": options.stateDir = value(); break;
+      case "--remote-url": options.remoteUrl = value(); break;
+      case "--full": options.full = true; break;
+      case "--mark-reviewed": options.markReviewed = true; break;
+      case "--help": case "-h": options.help = true; break;
+      default: throw new Error(`Unknown option ${arg}.\n\n${USAGE}`);
+    }
+  }
+  if (options.help) {
+    return options;
+  }
+  if (!/^[a-z0-9_.-]+\/[a-z0-9_.-]+$/.test(options.repo ?? "")) {
+    throw new Error("--repo must be owner/repo.");
+  }
+  if (!Number.isInteger(options.pr) || options.pr < 1) {
+    throw new Error("--pr must be a pull request number.");
+  }
+  if (options.head !== undefined && !/^[0-9a-f]{7,40}$/.test(options.head)) {
+    throw new Error("--head must be a commit SHA.");
+  }
+  if (options.markReviewed) {
+    if (!options.head || options.head.length !== 40) {
+      throw new Error("--mark-reviewed needs the full 40-character --head SHA.");
+    }
+  } else if (!/^[A-Za-z0-9._\/-]+$/.test(options.base ?? "") || options.base.includes("..")) {
+    throw new Error("--base must be the pull request's base branch name.");
+  }
+  if (!Number.isFinite(options.budget) || options.budget < 1000) {
+    throw new Error("--budget must be at least 1000 characters.");
+  }
+  options.stateDir = path.resolve(
+    options.stateDir ?? process.env.MICRONAUT_REVIEW_STATE_DIR ?? path.join(os.homedir(), ".cache", "micronaut-pr-review"),
+  );
+  options.remoteUrl = options.remoteUrl ?? `https://github.com/${options.repo}.git`;
+  return options;
+}
+
+/** Sorts a changed path into the review areas the findings use. */
+export function classifyPath(filePath) {
+  if (EXCLUDED_PATH_PATTERNS.some((pattern) => pattern.test(filePath))) return "generated";
+  if (/^\.github\//.test(filePath)) return "ci";
+  if (/(^|\/)src\/(test|it|testFixtures|[a-zA-Z]*[Tt]est)\//.test(filePath) || /(^|\/)test-suite[^/]*\//.test(filePath)) return "tests";
+  if (/(^|\/)src\/main\/docs\//.test(filePath) || /\.(adoc|md)$/.test(filePath)) return "docs";
+  if (/\.gradle(\.kts)?$/.test(filePath) || /(^|\/)gradle\//.test(filePath) || /(^|\/)gradle\.properties$/.test(filePath) || /(^|\/)buildSrc\//.test(filePath)) return "build";
+  if (/(^|\/)src\/main\//.test(filePath)) return "main";
+  return "other";
+}
+
+function stateFile(options) {
+  return path.join(options.stateDir, "reviewed", `${options.repo.replace("/", "__")}__${options.pr}.json`);
+}
+
+async function readReviewedHead(options) {
+  try {
+    const record = JSON.parse(await readFile(stateFile(options), "utf8"));
+    return typeof record.head === "string" ? record.head : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function writeJsonAtomically(file, value) {
+  await mkdir(path.dirname(file), { recursive: true });
+  const temporary = `${file}.${process.pid}.tmp`;
+  await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, "utf8");
+  await rename(temporary, file);
+}
+
+async function git(gitDir, args, { allowFailure = false } = {}) {
+  try {
+    const { stdout } = await run("git", ["--git-dir", gitDir, ...args], {
+      maxBuffer: 256 * 1024 * 1024,
+      env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+    });
+    return stdout;
+  } catch (error) {
+    if (allowFailure) return undefined;
+    throw new Error(`git ${args.join(" ")} failed: ${error.stderr?.toString().trim() || error.message}`);
+  }
+}
+
+async function ensureMirror(options) {
+  const gitDir = path.join(options.stateDir, "repos", `${options.repo}.git`);
+  if (!existsSync(path.join(gitDir, "HEAD"))) {
+    await mkdir(gitDir, { recursive: true });
+    await run("git", ["init", "--bare", "--quiet", gitDir]);
+    await git(gitDir, ["remote", "add", "origin", options.remoteUrl]);
+    await git(gitDir, ["config", "remote.origin.promisor", "true"]);
+    await git(gitDir, ["config", "remote.origin.partialclonefilter", "blob:none"]);
+  }
+  return gitDir;
+}
+
+async function fetchRefs(gitDir, options) {
+  const refspecs = [
+    `+refs/pull/${options.pr}/head:refs/pr/${options.pr}`,
+    `+refs/heads/${options.base}:refs/base/${options.base}`,
+  ];
+  let lastError;
+  // Two runs can fetch into one mirror at once; a ref lock conflict clears on a retry.
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      await git(gitDir, ["fetch", "--quiet", "--no-tags", "--filter=blob:none", "origin", ...refspecs]);
+      return;
+    } catch (error) {
+      lastError = error;
+      await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)));
+    }
+  }
+  throw lastError;
+}
+
+function parseNumstat(output) {
+  return output.split("\0").filter(Boolean).reduce((files, record) => {
+    const [additions, deletions, filePath] = record.split("\t");
+    if (filePath === undefined) return files;
+    files.push({
+      path: filePath,
+      additions: additions === "-" ? null : Number(additions),
+      deletions: deletions === "-" ? null : Number(deletions),
+    });
+    return files;
+  }, []);
+}
+
+/** Picks the diff range: the change since the last reviewed commit when that commit is an ancestor and no base branch was merged in since. */
+async function chooseRange(gitDir, options, head, mergeBase) {
+  const reviewed = options.full ? undefined : await readReviewedHead(options);
+  if (!reviewed) return { mode: "full", from: mergeBase };
+  const isAncestor = (await git(gitDir, ["merge-base", "--is-ancestor", reviewed, head], { allowFailure: true })) !== undefined;
+  if (!isAncestor) return { mode: "full", from: mergeBase, note: "the last reviewed commit is no longer in the branch (force push)" };
+  const merges = (await git(gitDir, ["rev-list", "--merges", `${reviewed}..${head}`])).trim();
+  if (merges) return { mode: "full", from: mergeBase, note: "a merge commit since the last review would mix base-branch changes into the incremental diff" };
+  return { mode: "incremental", from: reviewed };
+}
+
+export async function prepareReviewContext(options) {
+  const gitDir = await ensureMirror(options);
+  await fetchRefs(gitDir, options);
+  const head = (await git(gitDir, ["rev-parse", `refs/pr/${options.pr}`])).trim();
+  const base = {
+    repository: options.repo,
+    pullRequest: options.pr,
+    baseBranch: options.base,
+    head,
+  };
+  if (options.head && !head.startsWith(options.head)) {
+    return { status: "stale", ...base, requestedHead: options.head };
+  }
+  if (!options.full && (await readReviewedHead(options)) === head) {
+    return { status: "already_reviewed", ...base };
+  }
+
+  const mergeBase = (await git(gitDir, ["merge-base", `refs/base/${options.base}`, head])).trim();
+  const range = await chooseRange(gitDir, options, head, mergeBase);
+  const files = parseNumstat(await git(gitDir, ["diff", "--numstat", "-z", "--no-renames", range.from, head]))
+    .map((file) => ({ ...file, area: classifyPath(file.path) }));
+  const excludedPaths = files.filter((file) => file.area === "generated").map((file) => file.path);
+
+  const diff = excludedPaths.length === files.length
+    ? ""
+    : await git(gitDir, [
+      "diff", "--no-color", "--no-ext-diff", "--no-renames", "--unified=3", range.from, head,
+      "--", ".", ...excludedPaths.map((excluded) => `:(exclude,literal)${excluded}`),
+    ]);
+
+  const outDir = path.join(options.stateDir, "out");
+  await mkdir(outDir, { recursive: true });
+  const stem = `${options.repo.replace("/", "__")}__${options.pr}__${head.slice(0, 12)}`;
+  const diffPath = path.join(outDir, `${stem}.diff`);
+  await writeFile(diffPath, diff, "utf8");
+
+  let agentsMdPath;
+  const agentsMd = await git(gitDir, ["show", `${head}:AGENTS.md`], { allowFailure: true });
+  if (agentsMd) {
+    agentsMdPath = path.join(outDir, `${stem}.AGENTS.md`);
+    await writeFile(agentsMdPath, agentsMd.slice(0, AGENTS_MD_MAX_CHARS), "utf8");
+  }
+
+  const areas = {};
+  for (const file of files) {
+    const entry = areas[file.area] ?? { files: 0, additions: 0, deletions: 0 };
+    entry.files += 1;
+    entry.additions += file.additions ?? 0;
+    entry.deletions += file.deletions ?? 0;
+    areas[file.area] = entry;
+  }
+
+  return {
+    status: "ready",
+    ...base,
+    mergeBase,
+    mirror: gitDir,
+    mode: range.mode,
+    from: range.from,
+    ...(range.note ? { note: range.note } : {}),
+    files,
+    areas,
+    diffPath,
+    diffChars: diff.length,
+    budgetChars: options.budget,
+    overBudget: diff.length > options.budget,
+    ...(agentsMdPath ? { agentsMdPath } : {}),
+  };
+}
+
+export async function markReviewed(options) {
+  await writeJsonAtomically(stateFile(options), { head: options.head, reviewedAt: new Date().toISOString() });
+  return { status: "marked", repository: options.repo, pullRequest: options.pr, head: options.head };
+}
+
+async function main() {
+  let options;
+  try {
+    options = parseArgs(process.argv.slice(2));
+  } catch (error) {
+    process.stderr.write(`${error.message}\n`);
+    process.exit(2);
+  }
+  if (options.help) {
+    process.stdout.write(`${USAGE}\n`);
+    return;
+  }
+  const result = options.markReviewed ? await markReviewed(options) : await prepareReviewContext(options);
+  process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+}
+
+if (process.argv[1]?.endsWith("review-context.mjs")) {
+  main().catch((error) => {
+    process.stderr.write(`${error.message}\n`);
+    process.exit(1);
+  });
+}

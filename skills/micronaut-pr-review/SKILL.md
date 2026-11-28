@@ -1,0 +1,82 @@
+---
+name: micronaut-pr-review
+description: AI first-pass review of a Micronaut pull request. Prepares the diff with a script, reviews it against Micronaut's bar, and publishes one GitHub review plus the "AI first pass" check through the GitHub plugin tools.
+license: MIT
+---
+
+# Micronaut PR first-pass review
+
+The first pass catches what a Micronaut maintainer would otherwise have to point out, so that human review starts from a clean pull request. It is a review, never an approval.
+
+## Prepare the context (script, no model)
+
+Run the context script with the repository, pull request number, base branch and head SHA from the wake prompt:
+
+```bash
+node <skill-directory>/scripts/review-context.mjs \
+  --repo <owner/repo> --pr <number> --base <base branch> --head <head sha>
+```
+
+It keeps a blobless mirror of the public repository on this host and prints one JSON object:
+
+- `status: "stale"`: the pull request has a newer commit than the wake named. Stop; the newer commit wakes you again.
+- `status: "already_reviewed"`: this commit was reviewed before. Stop.
+- `status: "ready"`: review `diffPath`. `mode` is `incremental` when the diff holds only the change since your last review of this pull request, `full` otherwise (`note` says why a fallback happened). `files` lists every changed file with its `area` (`main`, `tests`, `docs`, `build`, `ci`, `other`, `generated`); `generated` files (lock files, Gradle wrapper, verification metadata, generated sources) are listed but left out of the diff. `agentsMdPath`, when present, holds the repository's own `AGENTS.md` rules.
+- `overBudget: true`: the diff is larger than one review can cover well. Do not review part of it. Complete the check as `neutral`, titled "Too large for an AI first pass", and post no review.
+
+Read only what the diff needs. Open a whole file from the mirror (the `mirror` field) only when a hunk cannot be judged without it:
+
+```bash
+git --git-dir <mirror> show <head>:<path>
+```
+
+After publishing, record the reviewed commit so the next run reviews only what changed:
+
+```bash
+node <skill-directory>/scripts/review-context.mjs --mark-reviewed --repo <owner/repo> --pr <number> --head <full head sha>
+```
+
+## What to look for
+
+Report only findings a Micronaut maintainer would ask the author to act on. Each finding has one category and one area.
+
+Categories (the same four that KPI 2 counts):
+
+- `correctness`: wrong behavior, a missed edge case, broken concurrency or resource handling, a regression in a call path the diff touches, a test that cannot fail.
+- `design`: an API, configuration or module boundary that does not fit Micronaut: reflection where compile-time processing works, a breaking change to public API on a patch or minor branch, a new dependency where an existing one serves.
+- `clarification`: the change may be right, but the intent is unclear and the author must explain it or document it.
+- `style`: only when it breaks the repository's `AGENTS.md`, Checkstyle or an established convention in the touched file. Never personal taste.
+
+Areas: `api`, `security`, `tests`, `docs`, `build`, `other`.
+
+Micronaut's bar, checked on every review:
+
+- Public API (`src/main` types that are not `@Internal` and not in an `internal` package) keeps binary compatibility on patch and minor branches. A breaking change needs a major target branch and an entry in the breaking-changes docs.
+- Behavior changes come with tests that fail without the change. Spock specs or JUnit 5 tests next to the existing ones.
+- User-facing changes update `src/main/docs/guide`; new configuration properties are documented and use `@ConfigurationProperties`.
+- No new reflection, classpath scanning or runtime proxies where Micronaut's annotation processing applies; the change keeps working in GraalVM native image.
+- Security: untrusted input reaching deserialization, expression evaluation, file paths, HTTP redirects or logs; secrets in code, logs or test fixtures; GitHub workflows given more permission than they use, or actions not pinned the way the repository pins them.
+- Build: no dependency versions outside `gradle/libs.versions.toml`; no `mavenLocal()` or snapshot repositories on release branches.
+
+Severity is `blocking` when merging as is would ship a bug, a vulnerability, a broken API or a missing required test; otherwise `non-blocking`.
+
+## Write findings
+
+Each inline comment is one finding on the diff line it is about, starting with a fixed prefix so that scripts can count findings:
+
+```text
+<blocking|non-blocking> · <category> · <area>: <one or two sentences: what is wrong and what to do>
+```
+
+For example: `blocking · correctness · api: getValue() now returns null when the bean is missing, but the interface documents Optional.empty(). Return Optional.empty() as before.`
+
+- At most 20 inline comments. If there are more, keep the blocking ones and the most important others, and say how many were left out.
+- No praise, no restating the diff, no speculative "consider" notes without a concrete reason.
+- A finding a maintainer already answered on an earlier thread is not raised again.
+- In an incremental review, raise earlier findings again only if the new commits did not address them.
+
+The review body is three lines at most: the tier, the counts (`2 blocking, 3 non-blocking`), and one sentence on the overall state. Use `REQUEST_CHANGES` when any finding is blocking, `COMMENT` otherwise. With no findings at all, post no review; the check summary says it is clean.
+
+## The tier
+
+The `risk-tier:` label (`T0`, `T1`, `T2`) is set by the repository's risk-tier workflow. If the change is riskier than its tier (for example a T0 or T1 change to security, serialization, dependency injection, HTTP request handling or a GitHub workflow), add the higher label and remove the lower one, and say why in the review body. Never lower a tier, even when it looks too high.

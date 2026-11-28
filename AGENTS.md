@@ -1,18 +1,17 @@
 # Repository Instructions
 
-This repository is an importable Paperclip Agent Company package for Micronaut maintenance. Treat it as source-package defaults for future imports/syncs, not as a live Paperclip instance.
+This repository is an importable Paperclip Agent Company package for event-driven Micronaut maintenance: agents wake from GitHub App events through the paperclip-github-plugin and act on GitHub, with no Paperclip issues backing the work. Treat it as source-package defaults for future imports/syncs, not as a live Paperclip instance.
 
 ## What this repo owns
 
 Package-owned, portable defaults live in:
 
 - `COMPANY.md` — Agent Company manifest and top-level operating model.
-- `.paperclip.yaml` — Paperclip import/export extension defaults: agents, adapter config, runtime defaults, routines, settings, catalog-skill grants, and import behavior.
+- `.paperclip.yaml` — Paperclip import/export extension defaults: agents, adapter config and runtime defaults.
 - `agents/` — package agent instruction files and frontmatter.
-- `skills/` — company-local portable skills and references.
-- `projects/`, `tasks/`, and `teams/` — package project, routine, and team defaults.
+- `skills/` — company-local portable skills and their deterministic scripts.
 - `README.md` — public package/operator documentation.
-- `scripts/` — verification and local setup helpers.
+- `scripts/` — tests, the import verifier and release helpers.
 
 Keep changes portable across Paperclip installations. Machine-local paths, tokens, live service names, one-off checkout paths, and production-only operational facts generally do not belong in this package unless they are documented as deployment-provided interfaces.
 
@@ -44,20 +43,11 @@ Only change release-version fields when a human explicitly asks for a release-po
 For normal changes, run:
 
 ```bash
-npm run test:unit
-node scripts/verify-paperclip-import.mjs
+npm test
 git diff --check
 ```
 
-For Node 22 compatibility of the package scripts, run:
-
-```bash
-npm run test:node22
-```
-
-`paperclipai@2026.916.0` requires Node >= 24.11, so the import verifier only runs under Node 24.
-
-`node scripts/verify-paperclip-import.mjs` boots an isolated Paperclip instance, imports the package through the Paperclip API, checks created entities, exports the company, and verifies round-trip behavior. Use it for any change that affects `.paperclip.yaml`, agent metadata, routines, skills, projects, teams, or import/export assumptions.
+`npm run test:unit` runs the policy and script tests. `node scripts/verify-paperclip-import.mjs` boots an isolated Paperclip instance, imports the package through the Paperclip API, checks the created agents and skills, exports the company and verifies the round trip; `paperclipai@2026.916.0` requires Node >= 24.11, so it only runs under Node 24.
 
 ## Git and PR hygiene
 
@@ -69,8 +59,8 @@ npm run test:node22
 
 ## Runtime defaults to preserve
 
-The package targets Paperclip 2026.916.0 built-in adapters: `claude_local` (`engine: auto`, `permissionMode: approve-all`) for every role except the Code Reviewer, which uses `codex_local` (`gpt-6-astra`, `dangerouslyBypassApprovalsAndSandbox: true`) so reviews come from an independent, metered model family. Do not add package roles to Codex casually. Keep README, `.paperclip.yaml`, agent operating profiles, `llmModel` literals, and tests in sync when changing this contract.
-
-The package intentionally caps package-owned agent heartbeat concurrency at one active run per agent via `.paperclip.yaml` while the workflow is tuned for one owned work item per role. Do not raise this casually.
-
-Normal delivery issues use standard work mode. Do not set `workMode: planning` for the regular Architect planning stage; planning mode is only for explicit planning-only precursor issues.
+- Agents are woken by the GitHub plugin's event routes, never by Paperclip issues, routines or other agents. Do not add issue-driven workflow, routines, projects or a coordinator agent.
+- Every GitHub write goes through the plugin tools (`skills/paperclip-plugin-tools`), which act as the Cliponaut GitHub App. Agents never use `gh` or a personal token.
+- The Reviewer runs on `codex_local` with `gpt-6-astra` at high reasoning effort. Keep `.paperclip.yaml`, the `llmModel` literal in its instructions, README and tests in sync when changing this.
+- Deterministic work (filtering, diff preparation, size budgets, tool payloads) belongs in scripts with tests, not in instructions.
+- `scripts/company-policy.test.mjs` pins the hard rules: never approve, one review per commit, tier only raised, untrusted input, no Paperclip issues. Change the tests and the instructions together.
