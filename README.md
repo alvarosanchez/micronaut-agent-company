@@ -14,7 +14,7 @@ Versions 1 to 3 ran a feature-delivery pipeline on synced Paperclip issues. Vers
 
 | Agent | Adapter | Wakes for | Writes to GitHub |
 | --- | --- | --- | --- |
-| Reviewer | `codex_local`, `gpt-6-astra`, high effort | CI finished on an open, non-draft human pull request; a comment that mentions the App | One review with inline findings, the `AI first pass` check, a raised `risk-tier:` label |
+| Reviewer | `codex_local`, `gpt-6.2-astra`, high effort | CI finished on an open, non-draft human pull request; a comment that mentions the App | One review with inline findings, the `AI first pass` check, a raised `risk-tier:` label |
 
 Intake triage and bug-report verification follow in micronaut-agent-company#136.
 
@@ -69,15 +69,22 @@ Requires a Paperclip instance with a paperclip-github-plugin release that has Gi
 
 ## Updating
 
-The package is the source of truth; no plugin syncs it. After a release, apply it to the live company with Paperclip's import:
+The package is the source of truth; no plugin syncs it. After a release, apply it to the live company through Paperclip's board import API. The CLI's `company import --target existing --collision replace` does not work for this: it uses the safe import route, which refuses `replace` for an existing company (HTTP 403).
+
+Preview first, with a board API key of an instance admin. Run it on the Paperclip host against the local port (`PAPERCLIP_URL=http://127.0.0.1:3200` on Cliponaut): Cloudflare in front of the public URL blocks most non-browser clients.
 
 ```bash
-npx paperclipai company import alvarosanchez/micronaut-agent-company --ref v<version> \
-  --target existing --company-id <company id> --collision replace --dry-run
-# then the same command without --dry-run
+curl -sS -X POST "$PAPERCLIP_URL/api/companies/import/preview" \
+  -H "Authorization: Bearer $PAPERCLIP_BOARD_KEY" -H 'Content-Type: application/json' \
+  -d '{"source":{"type":"github","url":"https://github.com/alvarosanchez/micronaut-agent-company/tree/v<version>"},
+       "target":{"mode":"existing_company","companyId":"<company id>"},
+       "include":{"company":true,"agents":true,"skills":true},
+       "agents":"all","collisionStrategy":"replace"}'
 ```
 
-`replace` updates agents and skills with the same name in place, so the Reviewer keeps its agent id and the event routes keep working. It also overwrites edits made to them in the Paperclip UI. Renaming an agent creates a new one: update the event routes to its new id and remove the old agent by hand.
+Check that the preview only updates the agents and skills you expect, then send the same body to `/api/companies/import`.
+
+`replace` updates agents and skills with the same name in place, so the Reviewer keeps its agent id and the event routes keep working. It also overwrites edits made to them in the Paperclip UI, including a model changed there. Renaming an agent creates a new one: update the event routes to its new id and remove the old agent by hand.
 
 ## Development
 

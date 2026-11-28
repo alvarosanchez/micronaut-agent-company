@@ -61,6 +61,6 @@ git diff --check
 
 - Agents are woken by the GitHub plugin's event routes, never by Paperclip issues, routines or other agents. Do not add issue-driven workflow, routines, projects or a coordinator agent.
 - Every GitHub write goes through the plugin tools (`skills/paperclip-plugin-tools`), which act as the Cliponaut GitHub App. Agents never use `gh` or a personal token.
-- The Reviewer runs on `codex_local` with `gpt-6-astra` at high reasoning effort. Keep `.paperclip.yaml`, the `llmModel` literal in its instructions, README and tests in sync when changing this.
+- The Reviewer runs on `codex_local` with `gpt-6.2-astra` at high reasoning effort. Keep `.paperclip.yaml`, the `llmModel` literal in its instructions, README and tests in sync when changing this.
 - Deterministic work (filtering, diff preparation, size budgets, tool payloads) belongs in scripts with tests, not in instructions.
 - `scripts/company-policy.test.mjs` pins the hard rules: never approve, one review per commit, tier only raised, untrusted input, no Paperclip issues. Change the tests and the instructions together.
