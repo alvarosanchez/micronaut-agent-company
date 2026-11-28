@@ -21,6 +21,13 @@ test("the package holds only the event-driven roster", async () => {
   assert.equal(paperclip.routines, undefined, "agents wake from GitHub events, not routines");
   assert.equal(paperclip.tasks, undefined, "no Paperclip issues back the work");
   assert.deepEqual(await readdir(new URL("agents/", root)), ["reviewer"]);
+  // Paperclip's import turns every AGENTS.md in the package into an agent, so repository
+  // instructions must not use that name.
+  const stray = (await readdir(root, { recursive: true }))
+    .filter((entry) => !entry.startsWith("node_modules") && !entry.startsWith(".git"))
+    .filter((entry) => entry === "AGENTS.md" || entry.endsWith("/AGENTS.md"))
+    .filter((entry) => !/^agents\/[^/]+\/AGENTS\.md$/.test(entry));
+  assert.deepEqual(stray, [], "only agents/<slug>/AGENTS.md may be named AGENTS.md");
   for (const directory of ["projects", "tasks", "teams"]) {
     await assert.rejects(readdir(new URL(`${directory}/`, root)), { code: "ENOENT" }, `${directory}/ belongs to the 3.x issue pipeline`);
   }

@@ -53,7 +53,7 @@ test("package.json keeps nextVersion ahead of the current released version", asy
 });
 
 test("root agent instructions delegate normal version bumps to release automation", async () => {
-  const instructions = await readFile(new URL("../AGENTS.md", import.meta.url), "utf8");
+  const instructions = await readFile(new URL("../CONTRIBUTING.md", import.meta.url), "utf8");
 
   assert.match(
     instructions,
