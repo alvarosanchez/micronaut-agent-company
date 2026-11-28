@@ -1,4 +1,4 @@
-# Repository Instructions
+# Contributing
 
 This repository is an importable Paperclip Agent Company package for event-driven Micronaut maintenance: agents wake from GitHub App events through the paperclip-github-plugin and act on GitHub, with no Paperclip issues backing the work. Treat it as source-package defaults for future imports/syncs, not as a live Paperclip instance.
 
