@@ -57,6 +57,11 @@ function sortStrings(values) {
   return [...values].sort((left, right) => left.localeCompare(right));
 }
 
+/** Export names company skills by key (`company/<id>/<slug>`); the package names them by slug. */
+function skillSlug(reference) {
+  return String(reference).split("/").pop();
+}
+
 function getTextFile(files, relativePath) {
   const value = files?.[relativePath];
   if (typeof value === "string") return value;
@@ -517,7 +522,7 @@ async function main() {
       assert.ok(actualAgent, `Missing exported agent ${expectedAgent.slug}`);
       assert.equal(actualAgent.name, expectedAgent.name);
       assert.equal(actualAgent.path, expectedAgent.path);
-      assert.deepEqual(sortStrings(actualAgent.skills ?? []), sortStrings(expectedAgent.skills), `Skill list mismatch for ${expectedAgent.slug}`);
+      assert.deepEqual(sortStrings((actualAgent.skills ?? []).map(skillSlug)), sortStrings(expectedAgent.skills), `Skill list mismatch for ${expectedAgent.slug}`);
       assertExportedBody(exportResult.files, actualAgent.path, expectedAgent.body);
     }
 
