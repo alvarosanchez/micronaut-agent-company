@@ -71,13 +71,14 @@ Requires a Paperclip instance with a paperclip-github-plugin release that has Gi
 
 The package is the source of truth; no plugin syncs it. After a release, apply it to the live company through Paperclip's board import API. The CLI's `company import --target existing --collision replace` does not work for this: it uses the safe import route, which refuses `replace` for an existing company (HTTP 403).
 
-Preview first, with a board API key of an instance admin:
+Preview first, with a board API key of an instance admin. Run it on the Paperclip host against the local port (`PAPERCLIP_URL=http://127.0.0.1:3200` on Cliponaut): Cloudflare in front of the public URL blocks most non-browser clients.
 
 ```bash
 curl -sS -X POST "$PAPERCLIP_URL/api/companies/import/preview" \
   -H "Authorization: Bearer $PAPERCLIP_BOARD_KEY" -H 'Content-Type: application/json' \
   -d '{"source":{"type":"github","url":"https://github.com/alvarosanchez/micronaut-agent-company/tree/v<version>"},
        "target":{"mode":"existing_company","companyId":"<company id>"},
+       "include":{"company":true,"agents":true,"skills":true},
        "agents":"all","collisionStrategy":"replace"}'
 ```
 
