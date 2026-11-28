@@ -14,7 +14,7 @@ Versions 1 to 3 ran a feature-delivery pipeline on synced Paperclip issues. Vers
 
 | Agent | Adapter | Wakes for | Writes to GitHub |
 | --- | --- | --- | --- |
-| Reviewer | `codex_local`, `gpt-6.2-astra`, high effort | CI finished on an open, non-draft human pull request; a comment that mentions the App | One review with inline findings, the `AI first pass` check, a raised `risk-tier:` label |
+| Reviewer | `codex_local`, `gpt-6-astra`, high effort | CI finished on an open, non-draft human pull request; a comment that mentions the App | One review with inline findings, the `AI first pass` check, a raised `risk-tier:` label |
 
 Intake triage and bug-report verification follow in micronaut-agent-company#136.
 

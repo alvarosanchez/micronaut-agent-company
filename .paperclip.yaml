@@ -9,7 +9,7 @@ agents:
       type: codex_local
       config:
         engine: auto
-        model: gpt-6.2-astra
+        model: gpt-6-astra
         modelReasoningEffort: high
         dangerouslyBypassApprovalsAndSandbox: true
         timeoutSec: 1800

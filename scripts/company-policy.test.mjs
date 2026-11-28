@@ -37,10 +37,10 @@ test("the Reviewer runs on Codex at high effort and names its model on GitHub", 
   const paperclip = YAML.parse(await read(".paperclip.yaml"));
   const adapter = paperclip.agents.reviewer.adapter;
   assert.equal(adapter.type, "codex_local");
-  assert.equal(adapter.config.model, "gpt-6.2-astra");
+  assert.equal(adapter.config.model, "gpt-6-astra");
   assert.equal(adapter.config.modelReasoningEffort, "high");
   const { body } = frontmatter(await read("agents/reviewer/AGENTS.md"));
-  assert.match(body, /You run on `gpt-6.2-astra`; pass that as `llmModel`/);
+  assert.match(body, /You run on `gpt-6-astra`; pass that as `llmModel`/);
 });
 
 test("the Reviewer's skills are the review skill and the plugin tool client", async () => {
