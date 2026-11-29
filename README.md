@@ -126,6 +126,7 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
        "agentId": "<engineer agent id>",
        "repositories": ["micronaut-projects/micronaut-serialization"],
        "handoffLabels": ["status: validated"],
+       "excludedLabels": ["status: in progress"],
        "backlogPerDay": 1
      },
      {

@@ -30,7 +30,7 @@ It prints one JSON object:
 
 Take the first outcome that applies. Each run writes at most one comment.
 
-1. Closed already, or a person is on it (assigned to a person, or a `status:` label other than `status: acknowledged` that a person added): write nothing. `status: acknowledged` is a maintainer handing the issue to you, not a sign that someone is working on it.
+1. Closed already, or a person is on it, which only an assignee shows: write nothing. Labels never mean that a person is on an issue; `status: acknowledged` is a maintainer handing it to you, and `status: in progress` is the Engineer's mark on an issue it took.
 2. `securitySuspect` and the report looks like a real vulnerability: do not discuss it. Comment that security reports go through the repository's `SECURITY.md` (the project's private vulnerability reporting), ask the reporter to report it there, and stop. Never repeat the details.
 3. `type: enhancement`, `type: improvement` or `type: breaking`: feature work is for maintainers. Write nothing.
 4. A question (`type: question`, or the text asks how to do something): answer it in a few sentences when the guide or the code answers it, with a link to the guide section or the source line. Then close it: label `closed: question`, `stateReason` `completed`. When you cannot answer it with evidence, point to GitHub Discussions and leave it open.
