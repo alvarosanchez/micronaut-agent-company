@@ -14,7 +14,7 @@ Versions 1 to 3 ran a feature-delivery pipeline on synced Paperclip issues. Vers
 
 | Agent | Adapter | Wakes for | Writes to GitHub |
 | --- | --- | --- | --- |
-| Reviewer | `codex_local`, `gpt-6-astra`, high effort | CI finished on an open, non-draft human pull request; a comment that mentions the App | One review with inline findings, the `AI first pass` check, a raised `risk-tier:` label |
+| Reviewer | `codex_local`, `cli` engine, `gpt-6.2-astra`, high effort | CI finished on an open, non-draft human pull request; a comment that mentions the App | One review with inline findings, the `AI first pass` check, a raised `risk-tier:` label |
 
 Intake triage and bug-report verification follow in micronaut-agent-company#136.
 
@@ -29,7 +29,9 @@ Intake triage and bug-report verification follow in micronaut-agent-company#136.
 
 ## Deploying
 
-Requires a Paperclip instance with a paperclip-github-plugin release that has GitHub App sign-in, webhook routes and the memory tools, and the Codex CLI signed in on the host.
+Requires a Paperclip instance with a paperclip-github-plugin release that has GitHub App sign-in, webhook routes and the memory tools, and the Codex CLI 0.169 or newer signed in on the host.
+
+The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandbox, because a ChatGPT workspace policy can forbid bypassing it. That sandbox uses bubblewrap, which Docker's default seccomp and AppArmor profiles (and Ubuntu's `kernel.apparmor_restrict_unprivileged_userns`) block. Give the Paperclip server container a seccomp profile that is Docker's default plus `unshare`, `setns`, `mount`, `umount2`, `pivot_root` and `clone` without `CAP_SYS_ADMIN`, and an AppArmor profile that is `docker-default` plus `userns`, `mount` and `pivot_root`, set through `security_opt` in compose. Neither `privileged` nor `unconfined` is needed.
 
 1. Import a release of the package with Paperclip's own CLI, from any machine with Node 24 and a board login to the instance:
 
