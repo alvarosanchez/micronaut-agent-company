@@ -74,6 +74,7 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
        "event": "ci_completed",
        "agentId": "<reviewer agent id>",
        "repositories": ["micronaut-projects/*"],
+       "excludedAuthors": ["micronaut-build"],
        "backlogPerDay": 3
      },
      {
@@ -81,14 +82,14 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
        "event": "issue_comment",
        "agentId": "<reviewer agent id>",
        "repositories": ["micronaut-projects/*"],
-       "excludedAuthors": ["cliponaut[bot]"]
+       "excludedAuthors": ["cliponaut[bot]", "renovate[bot]", "dependabot[bot]", "micronaut-build"]
      },
      {
        "id": "ask-reviewer-inline",
        "event": "pull_request_review_comment",
        "agentId": "<reviewer agent id>",
        "repositories": ["micronaut-projects/*"],
-       "excludedAuthors": ["cliponaut[bot]"]
+       "excludedAuthors": ["cliponaut[bot]", "renovate[bot]", "dependabot[bot]", "micronaut-build"]
      },
      {
        "id": "triage-maintainer-issue",
