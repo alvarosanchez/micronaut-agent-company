@@ -158,8 +158,31 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
    The Reviewer's comment routes leave the Engineer's pull requests to the Engineer. A review with inline comments, or a reply in a review thread, arrives as one `pull_request_review` event, so the Engineer needs no route for single review comments. `backlogPerDay` (plugin 0.25) feeds open items that predate the routes a few a day, newest first; the excluded `status:` labels keep issues that were already triaged out of it. The QA and Engineer routes start on the pilot repository; widen `repositories` to `micronaut-projects/*` once the pilot holds. Subscribe the App to *Issues* and *Pull request review* events too.
 
 5. Give each agent a tool-access grant for the plugin tools listed for it in `skills/paperclip-plugin-tools/SKILL.md`, and nothing else.
-6. Configure the build sandbox runner in the plugin config (`sandboxRunnerUrls` and `sandboxRunnerTokenRefs`, plugin 0.24 or newer).
+6. Install the build sandbox runner (see [Build sandbox runner](#build-sandbox-runner)) and configure it in the plugin config (`sandboxRunnerUrls` and `sandboxRunnerTokenRefs`, plugin 0.24 or newer).
 7. Run `git init -q` in each agent's home (`<instance>/workspaces/<agent id>`) as the Paperclip user. Otherwise Codex's sandbox leaves an empty `.git` placeholder there, and Paperclip refuses to start later runs in that folder (`workspace_git_source_unproven`), such as its follow-up runs and the plugin's retries.
+
+## Build sandbox runner
+
+`sandbox-runner/` holds the service behind the plugin's `run_in_sandbox` and `get_sandbox_run` tools. It runs on the Paperclip host and builds one commit of a `micronaut-projects` repository in a fresh [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/) microVM, so the agents never build or run repository code on the host:
+
+- `POST /runs` takes `repository`, `ref` (a full commit SHA), up to 8 Gradle `tasks` and up to 8 `--tests` filters, and answers `202` with a `runId`. Nothing that starts with `-` is accepted. `GET /runs/<id>?wait=<seconds>` waits up to 240 seconds and returns `status` (`queued`, `running`, `passed`, `failed`, `error` or `timeout`), `exitCode`, `durationSec`, up to 50 `failedTests` and the last 300 lines of the log. Both need the Bearer token. Results are kept 24 hours.
+- The source is fetched on the host from a blobless mirror, archived with `git archive` and streamed into the sandbox, which then runs `./gradlew <tasks> [--tests <filter>]... --no-daemon --console=plain`. One run at a time, at most 5 queued (`429` beyond that), 45 minutes at most, and the sandbox is removed after every run.
+- The sandbox network is deny-all except Maven Central, the Gradle plugin portal and the Gradle distribution hosts. GitHub is not reachable from inside. File sharing, the SSH agent, the browser, the clipboard and telemetry are off.
+- The service runs as the unprivileged `sandbox-runner` user (group `kvm` only), with its own sbx daemon, policy and template, and listens only on the gateway address of the Paperclip server's docker network. One ufw rule lets that network reach it.
+
+Install it on an Ubuntu host with sbx, Docker, ufw, Python 3.12 and git:
+
+```bash
+cd sandbox-runner
+sudo ./install.sh <docker network of the Paperclip server container>
+sudo -u sandbox-runner -H sbx login                        # Docker sign-in for sbx, interactive
+sudo -u sandbox-runner -H /opt/sandbox-runner/setup-sbx.sh # settings, network policy, template
+sudo systemctl enable --now sandbox-runner
+```
+
+`install.sh` prints the runner URL for `sandboxRunnerUrls`. Store the token as the `SANDBOX_RUNNER_TOKEN` company secret with `sudo PAPERCLIP_BOARD_KEY_FILE=<file> python3 store-secret.py <company id>`, which never prints it, and point `sandboxRunnerTokenRefs` at that secret. Write both settings the way the plugin's settings page does (`POST /api/plugins/<plugin id>/config` with the full config), so Paperclip binds the secret to the plugin.
+
+The template `micronaut-repro:jdk25` holds Temurin JDK 25 in `/opt/jdk` and a Gradle cache warmed by micronaut-serialization's `compileTestJava`. Rebuild it after a Gradle or JDK upgrade by running `setup-sbx.sh` again as the runner user (about 7 minutes); it allows the JDK download and the warm-up clone for the build sandbox only. Its log is `/var/lib/sandbox-runner/setup-sbx.log`, and each run is one JSON line in `journalctl -u sandbox-runner`.
 
 ## Updating
 
@@ -194,4 +217,4 @@ npm ci
 npm test
 ```
 
-`npm run test:unit` runs the policy tests and the script tests. `node scripts/verify-paperclip-import.mjs` imports the package into a throwaway Paperclip instance and checks the export round trip; it needs Node 24.11 or newer.
+`npm run test:unit` runs the policy tests and the script tests, and `npm run test:runner` the sandbox runner's tests (Python 3). `node scripts/verify-paperclip-import.mjs` imports the package into a throwaway Paperclip instance and checks the export round trip; it needs Node 24.11 or newer.
