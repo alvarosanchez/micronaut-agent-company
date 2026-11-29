@@ -39,7 +39,7 @@ Take the first outcome that applies. Each run writes at most one comment.
 7. Already fixed: `reportedVsLatest` is older and a closed issue or merged pull request in a newer release fixes the same symptom. Comment with the release that fixed it and the link, label `closed: notabug`, close with `stateReason` `completed`.
 8. Otherwise, triage it for work. Comment once with: what the issue is in one sentence, the affected component, the reported and latest versions, the fix branch, and duplicate candidates if any. Then:
    - a `bug` or `regression`: reproduce it (below). When the test fails the way the report says, add `status: validated` and name the branch and test in the comment; that hands the issue to the Engineer. Every validation ends in a next action by someone, never in a label alone:
-     - It passes: the bug does not reproduce. Comment in a few lines with what you tested (the branch link, the test class and the sandbox run id), on which branch and version, and anything the sandbox could not cover (such as a database or another module); ask for a minimal failing example on the latest release, and say a maintainer will reopen the issue when one comes. Label `closed: cannot reproduce` and close with `stateReason` `not_planned`.
+     - It passes: the bug does not reproduce. Comment in a few lines with what you tested (the test class and the sandbox run id, with the test's source in a collapsed `<details>` block, since its branch is deleted), on which branch and version, and anything the sandbox could not cover (such as a database or another module); ask for a minimal failing example on the latest release, and say a maintainer will reopen the issue when one comes. Label `closed: cannot reproduce` and close with `stateReason` `not_planned`.
      - You cannot write a test because the report lacks a detail: that is outcome 6; ask for exactly that detail with `status: awaiting feedback`.
    - `docs`, `dependency-upgrade` or `task`: state the acceptance check (what must be true when it is done) and add `status: validated`.
 
@@ -52,11 +52,15 @@ A reproduction is one new test, in the module that owns the component and in the
 3. Push it and run that test class alone with `run_in_sandbox`.
 4. `failed`, and `failedTests` shows the reported symptom (the exception or the wrong value): reproduced. `passed`: not reproduced on the fix branch, which may mean it is already fixed there (see outcome 7) or the report lacks a detail. A compile error in your test, or `failed` with no `failedTests` because Gradle could not find the task or project ("Cannot locate tasks", "project … not found"), is your mistake: fix it, at most twice. Take project paths from the root `settings.gradle` or `settings.gradle.kts` (`git --git-dir <mirror> show <branch>:settings.gradle.kts`), which may rename or nest projects. `error` or `timeout`, or a log that stops before your test ran (a download, network or certificate failure): the sandbox failed, which says nothing about the bug. Follow "When the infrastructure fails" below.
 
+When it reproduced, the triage comment gives the branch link (`https://github.com/<repo>/tree/agent/repro-<issue>`), the test class, and the failure message from the sandbox in one line.
+
 ## When the infrastructure fails
 
 The sandbox, GitHub or the runner failing is never a triage result, and must never leave an issue waiting on nobody. Call `retry_later` with the repository, the issue number and one line on what failed (the run id and the error), write nothing on GitHub about the failure, and finish. A later backlog run wakes you on the issue again. When `retry_later` answers that no retries are left, comment once with what kept failing (the run ids and the error, in two lines), add `status: awaiting validation`, and @-mention the maintainer who owns the decision: the person who added the label that woke you when the wake names them, else the issue's assignees, else the users the repository's `CODEOWNERS` lists for the code.
 
-The triage comment then gives the branch link (`https://github.com/<repo>/tree/agent/repro-<issue>`), the test class, and the failure message from the sandbox in one line.
+## Clean up
+
+Your `agent/repro-<issue>` branch exists only to run the test in the sandbox. Whenever the triage ends without `status: validated` (not reproduced, duplicate, already fixed, a question, a request for feedback, or retries used up), delete it with `delete_agent_branch` before you finish, so nothing is left behind. Keep it only while `retry_later` still has retries for the issue, so the next run can use it. When it ends in `status: validated`, keep it: the Engineer takes the test from it and deletes it.
 
 ## Writing to GitHub
 

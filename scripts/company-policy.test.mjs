@@ -186,6 +186,16 @@ test("a bug that does not reproduce is closed as cannot reproduce, and awaiting 
   assert.doesNotMatch(triage, /so a maintainer decides/);
 });
 
+test("agent branches are deleted once they are no longer needed", async () => {
+  const triage = await read("skills/micronaut-issue-triage/SKILL.md");
+  assert.match(triage, /Whenever the triage ends without `status: validated`.*delete it with `delete_agent_branch`/);
+  const bugfix = await read("skills/micronaut-bugfix/SKILL.md");
+  assert.match(bugfix, /delete `agent\/repro-<issue>` with `delete_agent_branch`/);
+  assert.match(bugfix, /delete your `agent\/fix-<issue>` branch with `delete_agent_branch`, and open no pull request/);
+  const tools = await read("skills/paperclip-plugin-tools/SKILL.md");
+  assert.match(tools, /\| `delete_agent_branch` \| .* \| \| yes \| yes \| \|/);
+});
+
 test("the QA Engineer reproduces only in the sandbox, on its own repro branch", async () => {
   const { body } = frontmatter(await read("agents/qa-engineer/AGENTS.md"));
   assert.match(body, /Reproduction runs only in the build sandbox, from a test you write yourself and push to your own `agent\/repro-<issue>` branch; never push anything else/);
