@@ -13,6 +13,7 @@ Endpoints (Bearer token required on both):
 Configuration comes from the environment, see CONFIG below.
 """
 import collections
+import hashlib
 import hmac
 import io
 import json
@@ -27,6 +28,7 @@ import time
 import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
+from urllib.request import Request, urlopen
 
 CONFIG = {
     "host": os.environ.get("SANDBOX_RUNNER_HOST", "127.0.0.1"),
@@ -59,6 +61,11 @@ MAX_MESSAGE = 2000
 MAX_SOURCE_TAR = 1024 * 1024 * 1024
 MAX_RESULTS_TAR = 64 * 1024 * 1024
 FINAL = ("passed", "failed", "error", "timeout")
+# services.gradle.org redirects distribution downloads to GitHub release assets, which the sandbox
+# cannot reach, so the runner fetches the wrapper's distribution on the host and streams it in.
+GRADLE_DIST_URL = re.compile(r"^https://services\.gradle\.org/distributions/(gradle-[0-9][0-9A-Za-z.-]*-(?:bin|all)\.zip)$")
+SHA256 = re.compile(r"^[0-9a-f]{64}$")
+MAX_GRADLE_DIST = 512 * 1024 * 1024
 
 
 class ValidationError(Exception):
@@ -91,6 +98,37 @@ def validate(body):
 
     return {"repository": repository, "ref": ref,
             "tasks": items("tasks", TASK, True, MAX_TASK_LEN), "tests": items("tests", TEST, False, MAX_TEST_LEN)}
+
+
+def parse_wrapper_properties(text):
+    """The wrapper's distribution (url, file name, sha256 or None), or None when it is not an
+    official Gradle distribution the runner can provide."""
+    props = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith(("#", "!")) or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        props[key.strip()] = value.strip().replace("\\:", ":").replace("\\=", "=")
+    match = GRADLE_DIST_URL.match(props.get("distributionUrl", ""))
+    if not match:
+        return None
+    checksum = props.get("distributionSha256Sum", "").lower() or None
+    if checksum is not None and not SHA256.match(checksum):
+        return None
+    return props["distributionUrl"], match.group(1), checksum
+
+
+def classify(exit_code, log_lines):
+    """passed, failed, or error when Gradle never got to run the build (the wrapper or the JVM
+    failed before it), which says nothing about the code and is worth retrying later."""
+    if exit_code == 0:
+        return "passed"
+    text = "\n".join(log_lines)
+    if "BUILD FAILED" in text or "FAILURE: Build failed" in text:
+        return "failed"
+    log_lines.append("runner: Gradle did not run the build; reporting an infrastructure error")
+    return "error"
 
 
 def gradle_args(tasks, tests):
@@ -177,6 +215,46 @@ class SbxExecutor:
             raise RuntimeError("source archive too large")
         return path
 
+    def _gradle_distribution(self, repository, ref, log_lines):
+        """Host path of the commit's Gradle distribution, downloaded and checksummed once, or None."""
+        mirror = os.path.join(self.mirrors, repository + ".git")
+        try:
+            text = self._git(mirror, "show", f"{ref}:gradle/wrapper/gradle-wrapper.properties",
+                             stdout=subprocess.PIPE, timeout=300).stdout.decode("utf-8", "replace")
+        except subprocess.CalledProcessError:
+            return None
+        parsed = parse_wrapper_properties(text)
+        if parsed is None:
+            log_lines.append("runner: the wrapper names no official Gradle distribution; Gradle downloads it itself")
+            return None
+        url, file_name, checksum = parsed
+        dists = os.path.join(self.config["state_dir"], "gradle-dists")
+        path = os.path.join(dists, file_name)
+        if os.path.exists(path):
+            return path
+        os.makedirs(dists, exist_ok=True)
+        expected = checksum or urlopen(Request(url + ".sha256"), timeout=60).read().decode().strip().lower()
+        if not SHA256.match(expected):
+            raise RuntimeError("no usable checksum for " + file_name)
+        digest = hashlib.sha256()
+        tmp = path + ".part"
+        with urlopen(Request(url), timeout=600) as response, open(tmp, "wb") as out:
+            size = 0
+            while True:
+                chunk = response.read(1024 * 1024)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > MAX_GRADLE_DIST:
+                    raise RuntimeError("Gradle distribution too large")
+                digest.update(chunk)
+                out.write(chunk)
+        if digest.hexdigest() != expected:
+            os.unlink(tmp)
+            raise RuntimeError("checksum mismatch for " + file_name)
+        os.replace(tmp, path)
+        return path
+
     def _sbx(self, *args, timeout=300, check=True, **kw):
         return subprocess.run([self.config["sbx"], "--no-input", *args], check=check, timeout=timeout,
                               stdin=subprocess.DEVNULL, **kw)
@@ -202,6 +280,21 @@ class SbxExecutor:
                                 'mkdir -p "$HOME/w" && tar xf - -C "$HOME/w"'],
                                check=True, timeout=600, stdin=tar_in,
                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            try:
+                dist = self._gradle_distribution(spec["repository"], spec["ref"], log_lines)
+            except (OSError, RuntimeError) as e:
+                log_lines.append(f"runner: providing the Gradle distribution failed: {e}")
+                return "error", None, []
+            if dist:
+                # The wrapper then installs from this file instead of downloading it.
+                with open(dist, "rb") as zip_in:
+                    subprocess.run([self.config["sbx"], "--no-input", "exec", "-i", name, "sh", "-c",
+                                    'mkdir -p "$HOME/.gradle-dists" && cat > "$HOME/.gradle-dists/$1" && '
+                                    'sed -i "s|^distributionUrl=.*|distributionUrl=file\\\\:$HOME/.gradle-dists/$1|" '
+                                    '"$HOME/w/gradle/wrapper/gradle-wrapper.properties"',
+                                    "dist", os.path.basename(dist)],
+                                   check=True, timeout=600, stdin=zip_in,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 return "timeout", None, []
@@ -222,7 +315,7 @@ class SbxExecutor:
                 log_lines.append("runner: the 45-minute limit was reached")
                 return "timeout", None, []
             failed = self._results(name)
-            return ("passed" if code == 0 else "failed"), code, failed
+            return classify(code, log_lines), code, failed
         except subprocess.TimeoutExpired:
             log_lines.append("runner: a sandbox step timed out")
             return "error", None, []
