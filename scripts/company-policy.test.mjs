@@ -251,17 +251,23 @@ test("every route in the README targets a declared event and the Engineer's foll
   }
 });
 
-test("the Steward closes only abandoned feedback requests and reports to its weekly task", async () => {
+test("the Steward turns every stalled item into an action with a named owner, once", async () => {
   const { data, body } = frontmatter(await read("agents/steward/AGENTS.md"));
   assert.deepEqual(data.skills, ["micronaut-steward", "paperclip-plugin-tools"]);
-  assert.match(body, /The only GitHub changes you make are closing issues that waited 30 days on `status: awaiting feedback`/);
-  assert.match(body, /At most 20 closures a week/);
-  assert.match(body, /Do not create, comment on or reassign Paperclip issues, and do not wake other agents/);
-  assert.match(body, /Every run ends with `plugin-tool\.mjs finish --summary-file <report>`/);
+  assert.match(body, /No reviews, no approvals, no merges, no assignments, no other labels, and never a push/);
+  assert.match(body, /Never close a maintainer's pull request/);
+  assert.match(body, /One comment per item and situation, ever/);
+  assert.match(body, /At most 20 closures and 30 reminder comments a week/);
+  assert.match(body, /Every run ends with `plugin-tool\.mjs finish --summary-file <summary>`/);
   const task = frontmatter(await read("tasks/weekly-steward-report/TASK.md"));
   assert.equal(task.data.assignee, "steward");
   assert.equal(task.data.recurring, true);
   const skill = await read("skills/micronaut-steward/SKILL.md");
-  assert.match(skill, /Do not comment on them/);
-  assert.match(skill, /never guess/);
+  assert.match(skill, /A list nobody reads is not an action/);
+  assert.match(skill, /Hand it back once with `requeue_for_agent`/);
+  assert.match(skill, /When the issue also has `status: in progress`, remove it first/);
+  assert.match(skill, /Maintainers' pull requests are never closed/);
+  assert.doesNotMatch(skill, /## 5\. The report/);
+  const tools = await read("skills/paperclip-plugin-tools/SKILL.md");
+  assert.match(tools, /\| `requeue_for_agent` \| [^|]+ \| \| \| \| yes \|/);
 });

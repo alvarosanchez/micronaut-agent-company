@@ -1,6 +1,6 @@
 ---
 name: micronaut-steward
-description: Weekly care of the agent company's queue on GitHub - close abandoned feedback requests, find stalled handoffs and idle agent pull requests, prune shared memory - and write one short report for the board.
+description: Weekly care of the agent company's queue on GitHub - close abandoned feedback requests and external pull requests, hand stalled work back to its agent once, remind the person a stalled item waits on, prune shared memory - so nothing waits on nobody.
 license: MIT
 ---
 
@@ -8,50 +8,54 @@ license: MIT
 
 The repositories in scope are the ones the agents' routes cover; start with `micronaut-projects/micronaut-serialization` until the board widens them. Use `search_repository_items` for every list below (GitHub's search syntax in `query`, `state` and `type` as the tool describes). Dates are UTC; `<30d>` and `<7d>` stand for the date 30 and 7 days ago, as `YYYY-MM-DD`.
 
+Every stalled item ends this run with a next action and a named owner: its agent (a requeue) or a person (a reminder that @-mentions them). A list nobody reads is not an action.
+
+Every comment you write ends with the marker of its situation on its own line, such as `<!-- cliponaut-steward:awaiting-validation -->`. Before acting on an item, read its comments: when one already carries that marker, skip the item for that situation.
+
 ## 1. Abandoned feedback requests
 
 Search `label:"status: awaiting feedback" updated:<<30d>`, type `issue`, state `open`. For each, newest first, read it with `get_issue` and `list_issue_comments` and skip it unless all of these hold: the last comment is the App's feedback request, more than 30 days old; the author has not commented since; nobody reopened it; it has no other `status:` label. Then comment once (`add_issue_comment`, with `llmModel`):
 
 > Closing this as there was no reply to the request above in 30 days. Comment with the details and it will be looked at again.
 
+with marker `feedback-closed`,
+
 and close it with `update_issue`, `state` `closed`, `stateReason` `not_planned`, removing `status: awaiting feedback`. A reply from the author later wakes the QA Engineer as usual. At most 20 a week.
 
-## 2. Stalled handoffs
+## 2. Who owns an item
 
-Count, and list up to five of each with links:
+The person to @-mention is, in this order: the item's assignees; for a pull request, its requested reviewers; else the last maintainer (author association owner, member or collaborator) who commented on it. When none exists, mention nobody, skip the item and count it as unowned in the summary. Never mention the item's external author for a maintainer's decision.
 
-- `label:"status: validated" -label:"type: enhancement" no:assignee` open issues updated before `<7d>` that no open pull request links to (search `<issue number> in:body type:pr state:open` when unsure): the Engineer did not pick them up or gave up.
-- `label:"status: acknowledged"` open issues with no `status:` label but that one, updated before `<7d>`: triage did not happen.
-- `label:"status: awaiting validation"` open issues updated before `<7d>`: waiting on a maintainer.
+## 3. Work stalled with an agent
 
-## 3. Agent pull requests
+Hand it back once with `requeue_for_agent` (the `reason` is one line on what stalled). When its answer says the item was requeued before, the agent failed twice: comment once with marker `agent-stalled`, @-mentioning the owner (step 2), with what stalled and the earlier comment or run that shows it, and add `status: awaiting validation` to an issue.
 
-Search `is:pr is:open author:app/cliponaut`. For each, from `get_pull_request` and its checks: idle (no commit, review or comment for 7 days), failing CI, or approved and waiting for a merge. List them with links. Do not comment on them.
+- Open issues with `status: acknowledged` and no other `status:` label, no `type: enhancement`, `type: improvement` or `type: breaking`, and no assignee who is a person, updated before `<7d>`: triage never happened. Route `triage-acknowledged-issue` for an external author, `triage-maintainer-issue` for a maintainer.
+- Open issues with `status: validated`, no assignee who is a person, updated before `<7d>`, that no open pull request links (search `<issue number> in:body type:pr state:open`): the Engineer did not pick them up or stopped. When the issue also has `status: in progress`, remove it first (`update_issue`): the Engineer that set it stopped without a pull request. Then route `fix-validated-issue`.
+- The agents' open pull requests (`is:pr is:open author:app/cliponaut`) whose checks finished with a failure and with no commit for 7 days: route `fix-ci`.
 
-## 4. Memory
+## 4. Work waiting on a person
 
-`recall_memories` per repository with the words `triage`, `fix`, `review`. Forget (`forget_memory`) a note that duplicates another one (keep the newer), names a branch, file or class that no longer exists (check with `get_pull_request` or the issue it cites when one is named), or holds anything that looks like a secret or personal data. At most 10 removals a week; list each in the report with the reason.
+One comment each, @-mentioning the owner (step 2), saying in one or two sentences what they need to decide or do, with the marker in brackets:
 
-## 5. The report
+- Open issues with `status: awaiting validation` updated before `<7d>` (`awaiting-validation`).
+- Open pull requests of any author but bots, not drafts, with a review requested and no review for 7 days (`review-waiting`): mention the requested reviewers.
+- Open pull requests approved, with green checks and no conflict, not merged for 7 days (`merge-waiting`): mention the approver.
+- The agents' open pull requests with no commit, review or comment for 7 days that step 3 did not requeue (`agent-pr-idle`): mention the requested reviewers.
 
-Write it to `$PAPERCLIP_RUN_SCRATCH_DIR/report.md`, under 300 words, for an executive reader: outcomes first, no per-run detail.
+## 5. Pull requests waiting on their author
 
-```
-## Agent company, week <ISO week>
+External authors (author association other than owner, member or collaborator, and not a bot):
 
-<two sentences: what moved this week and what needs a maintainer>
+- Changes requested by a maintainer or the Reviewer, failing checks, or a merge conflict, and no commit or comment from the author for 30 days: comment once (`author-reminder`), politely, with what is missing and that the pull request will be closed in 30 days without an answer.
+- An `author-reminder` comment older than 30 days, with no commit or comment from the author since: comment once (`author-closed`) that it is closed for now and can be reopened with the changes, then close it (`update_pull_request`, `state` `closed`). Change nothing else on it.
 
-| | This week |
-| --- | --- |
-| Issues triaged by the QA Engineer | <n> |
-| Bugs reproduced | <n> |
-| Fix pull requests opened / merged | <n> / <n> |
-| Pull requests reviewed by the Reviewer | <n> |
-| Issues closed after 30 days without feedback | <n> |
+Maintainers' pull requests are never closed. When one has had no commit, review or comment for 30 days, comment once (`maintainer-idle`) @-mentioning its author.
 
-Needs a maintainer: <the stalled handoffs and pull requests of steps 2 and 3, with links, at most ten lines>
+## 6. Memory
 
-Memory: <removals, or "no changes">
-```
+`recall_memories` per repository with the words `triage`, `fix`, `review`. Forget (`forget_memory`) a note that duplicates another one (keep the newer), names a branch, file or class that no longer exists (check with `get_pull_request` or the issue it cites when one is named), or holds anything that looks like a secret or personal data. At most 10 removals a week; count them in the summary.
 
-Count "this week" with searches over the last 7 days: triage comments are App comments on issues (`commenter:app/cliponaut type:issue updated:>=<7d>`), reproductions are issues that got `status: validated` with a `cliponaut/issue-` link, fix pull requests are `author:app/cliponaut created:>=<7d>` and `merged:>=<7d>`, reviews are `reviewed-by:app/cliponaut type:pr updated:>=<7d>`. When a number cannot be found, write `n/a`; never guess.
+## 7. Finish
+
+Write one line to `$PAPERCLIP_RUN_SCRATCH_DIR/summary.md`: `Closed <n> issues and <n> pull requests, requeued <n>, reminded <n>, unowned <n>, memory notes removed <n>.` and finish with it. No report: every finding above already became an action.

@@ -17,16 +17,18 @@ Versions 1 to 3 ran a feature-delivery pipeline on synced Paperclip issues. Vers
 | Reviewer | `codex_local`, `cli` engine, `gpt-6.2-astra`, high effort | CI finished on an open, non-draft human pull request; a comment that mentions the App | One review with inline findings, the `AI first pass` check, a raised `risk-tier:` label |
 | QA Engineer | `codex_local`, `cli` engine, `gpt-6.2-sol`, medium effort | A `type:` label from the issue-type workflow on a maintainer's issue; `status: acknowledged` from a maintainer on an external issue; the reporter's reply on an issue awaiting feedback | One triage comment, `status:` and `closed:` labels, closing questions, duplicates and already-fixed reports, a failing reproduction test on `cliponaut/issue-<issue>` |
 | Engineer | `codex_local`, `cli` engine, `gpt-6.2-sol`, high effort | `status: validated` on an issue; CI, reviews and comments on its own pull requests | Commits on `cliponaut/issue-<issue>`, one pull request to the fix branch, replies to reviews |
-| Steward | `codex_local`, `cli` engine, `gpt-6.2-sol`, medium effort | The `weekly-steward-report` routine, Mondays 08:00 Europe/Madrid | Closes issues 30 days past a feedback request; a weekly report as the closing comment of its routine task |
+| Steward | `codex_local`, `cli` engine, `gpt-6.2-sol`, medium effort | The `weekly-steward-report` routine, Mondays 08:00 Europe/Madrid | Closes abandoned feedback requests and external pull requests, requeues stalled agent work once, reminds the person a stalled item waits on |
 
 All run one at a time (`maxConcurrentRuns: 1`).
 
 ## What the Steward does
 
-- Closes, with one comment, issues whose feedback request went unanswered for 30 days (at most 20 a week); the reporter's later reply still wakes the QA Engineer.
-- Lists stalled handoffs (validated issues with no fix, acknowledged issues with no triage, issues waiting on a maintainer) and idle or failing agent pull requests, without commenting on them.
-- Removes duplicate or obsolete notes from the shared memory (at most 10 a week).
-- Writes one short report for the board, which `plugin-tool.mjs finish --summary-file` posts as the closing comment of the routine's weekly task.
+Nothing may wait on nobody, and nobody reads a weekly report, so the Steward turns every stalled item into an action with a named owner, once per item and situation:
+
+- Closes, with one comment, issues whose feedback request went unanswered for 30 days, and external pull requests whose author ignored a reminder for another 30 days. Maintainers' pull requests are never closed.
+- Requeues work that stalled with an agent for 7 days (acknowledged issues never triaged, validated issues with no fix, agent pull requests with red CI) through the plugin's `requeue_for_agent`. Work that stalls a second time goes to a maintainer with `status: awaiting validation` and a mention.
+- Reminds the person an item waits on, by @-mention: `status: awaiting validation` issues, review requests and approved pull requests unmerged for 7 days, idle maintainer pull requests after 30 days.
+- Removes duplicate or obsolete notes from the shared memory (at most 10 a week), and closes its weekly task with a one-line count.
 
 ## What the Engineer does
 
@@ -97,6 +99,7 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
        "agentId": "<qa engineer agent id>",
        "repositories": ["micronaut-projects/micronaut-serialization"],
        "authorTrust": "maintainer",
+       "addLabels": ["status: acknowledged"],
        "handoffLabels": ["type: bug", "type: regression", "type: docs", "type: dependency-upgrade", "type: task", "type: question"],
        "excludedLabels": ["status: awaiting feedback", "status: awaiting validation", "status: validated", "status: in progress"],
        "backlogPerDay": 3
@@ -156,7 +159,7 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
    ]
    ```
 
-   The Reviewer's comment routes leave the Engineer's pull requests to the Engineer. A review with inline comments, or a reply in a review thread, arrives as one `pull_request_review` event, so the Engineer needs no route for single review comments. `backlogPerDay` (plugin 0.25) feeds open items that predate the routes a few a day, newest first; the excluded `status:` labels keep issues that were already triaged out of it. The QA and Engineer routes start on the pilot repository; widen `repositories` to `micronaut-projects/*` once the pilot holds. Subscribe the App to *Issues* and *Pull request review* events too.
+   The Reviewer's comment routes leave the Engineer's pull requests to the Engineer. A review with inline comments, or a reply in a review thread, arrives as one `pull_request_review` event, so the Engineer needs no route for single review comments. `addLabels` (plugin 0.31) marks maintainers' issues `status: acknowledged` when triage starts, like external issues a maintainer acknowledged. `backlogPerDay` (plugin 0.25) feeds open items that predate the routes a few a day, newest first; the excluded `status:` labels keep issues that were already triaged out of it. The QA and Engineer routes start on the pilot repository; widen `repositories` to `micronaut-projects/*` once the pilot holds. Subscribe the App to *Issues* and *Pull request review* events too.
 
 5. Give each agent a tool-access grant for the plugin tools listed for it in `skills/paperclip-plugin-tools/SKILL.md`, and nothing else.
 6. Install the build sandbox runner (see [Build sandbox runner](#build-sandbox-runner)) and configure it in the plugin config (`sandboxRunnerUrls` and `sandboxRunnerTokenRefs`, plugin 0.24 or newer).
