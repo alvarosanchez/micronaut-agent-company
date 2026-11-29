@@ -176,8 +176,11 @@ test("every route in the README targets a declared event and the Engineer's foll
   for (const route of engineer.slice(1)) {
     assert.equal(route.ownPullRequestsOnly, true, route.id);
   }
-  for (const route of routes.filter((entry) => entry.agentId === "<reviewer agent id>" && entry.event !== "ci_completed")) {
-    assert.deepEqual(route.excludedAuthors, ["cliponaut[bot]"], `${route.id} leaves the Engineer's pull requests to the Engineer`);
+  for (const route of routes.filter((entry) => entry.agentId === "<reviewer agent id>")) {
+    const expected = route.event === "ci_completed"
+      ? ["micronaut-build"]
+      : ["cliponaut[bot]", "renovate[bot]", "dependabot[bot]", "micronaut-build"];
+    assert.deepEqual(route.excludedAuthors, expected, `${route.id} skips automated pull requests`);
   }
 });
 
