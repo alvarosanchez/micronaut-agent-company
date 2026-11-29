@@ -12,9 +12,11 @@ function usage() {
   return `Usage:
   plugin-tool.mjs list
   plugin-tool.mjs call <pluginId:tool> [--params '<json object>' | --params-file <path>]
-  plugin-tool.mjs finish
+  plugin-tool.mjs finish [--summary-file <markdown file>]
 
 finish sets the run's wake issue (PAPERCLIP_TASK_ID) to done. A run with no task has nothing to close.
+--summary-file adds the file's text (at most 20,000 characters) as the closing comment; only the
+Steward's weekly report uses it.
 
 Environment: PAPERCLIP_API_URL, PAPERCLIP_API_KEY, PAPERCLIP_AGENT_ID, PAPERCLIP_RUN_ID and
 PAPERCLIP_COMPANY_ID. PAPERCLIP_PROJECT_ID is sent when set; runs woken by GitHub events have none.
@@ -64,8 +66,12 @@ function parseArgs(argv) {
     return { command };
   }
   if (command === "finish") {
-    if (argv.length) throw new Error(`Unexpected argument: ${argv[0]}`);
-    return { command };
+    if (argv.length === 0) return { command };
+    if (argv[0] !== "--summary-file" || !argv[1] || argv.length > 2) throw new Error(`Unexpected argument: ${argv[0]}`);
+    const summary = readFileSync(argv[1], "utf8").trim();
+    if (!summary) throw new Error("The summary file is empty.");
+    if (summary.length > 20000) throw new Error("The summary is longer than 20,000 characters.");
+    return { command, summary };
   }
   if (command !== "call") throw new Error(`Unknown command: ${command}`);
   const tool = argv.shift();
@@ -116,7 +122,7 @@ async function main() {
     if (!taskId) { process.stdout.write(`${JSON.stringify({ finished: false, reason: "no task" })}\n`); return 0; }
     if (!/^[A-Za-z0-9-]{1,64}$/.test(taskId)) throw new Error("PAPERCLIP_TASK_ID is not an issue id.");
     const runId = required(process.env.PAPERCLIP_RUN_ID, "PAPERCLIP_RUN_ID");
-    const response = await request(client, `/api/issues/${taskId}`, { method: "PATCH", body: { status: "done" }, runId });
+    const response = await request(client, `/api/issues/${taskId}`, { method: "PATCH", body: { status: "done", ...(parsed.summary ? { comment: parsed.summary } : {}) }, runId });
     process.stdout.write(`${JSON.stringify({ finished: response.ok, issueId: taskId, httpStatus: response.status, ...(response.ok ? {} : { error: response.payload?.error ?? null }) })}\n`);
     return response.ok ? 0 : 2;
   }

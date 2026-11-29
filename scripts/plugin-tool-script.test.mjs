@@ -4,6 +4,9 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 const SCRIPT = fileURLToPath(new URL("../skills/paperclip-plugin-tools/scripts/plugin-tool.mjs", import.meta.url));
 const ISSUE_ID = "11111111-1111-4111-8111-111111111111";
@@ -158,5 +161,22 @@ test("finish sets the run's wake issue to done, and is a no-op without a task", 
 
     const refused = await run(["finish"], f.baseUrl, { PAPERCLIP_TASK_ID: "66666666-6666-4666-8666-666666666666" });
     assert.equal(refused.status, 2);
+  } finally { await f.close(); }
+});
+
+test("finish --summary-file closes the issue with the report as its comment", async () => {
+  const f = await fixture();
+  const dir = mkdtempSync(path.join(os.tmpdir(), "plugin-tool-"));
+  try {
+    const summary = path.join(dir, "report.md");
+    writeFileSync(summary, "## Week 48\n\n3 issues triaged.\n");
+    const result = await run(["finish", "--summary-file", summary], f.baseUrl);
+    assert.equal(result.status, 0, result.stderr);
+    const patch = f.requests.find((r) => r.method === "PATCH");
+    assert.deepEqual(patch.body, { status: "done", comment: "## Week 48\n\n3 issues triaged." });
+
+    writeFileSync(summary, "  ");
+    assert.equal((await run(["finish", "--summary-file", summary], f.baseUrl)).status, 1);
+    assert.equal((await run(["finish", "--summary"], f.baseUrl)).status, 1);
   } finally { await f.close(); }
 });
