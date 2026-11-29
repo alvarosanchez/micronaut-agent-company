@@ -265,3 +265,13 @@ test("the Steward closes only abandoned feedback requests and reports to its wee
   assert.match(skill, /Do not comment on them/);
   assert.match(skill, /never guess/);
 });
+
+test("the Reviewer converges instead of finding a new blocker on every push", async () => {
+  const skill = await read("skills/micronaut-pr-review/SKILL.md");
+  assert.match(skill, /a follow-up review blocks only on code the new commits changed, or on an earlier blocking finding they did not address/);
+  assert.match(skill, /`status: "no_new_changes"`/);
+  assert.match(skill, /`status: "budget_used"`/);
+  const reviewer = await read("agents/reviewer/AGENTS.md");
+  assert.match(reviewer, /On `no_new_changes` or `budget_used`, post no review/);
+  assert.match(reviewer, /--mark-reviewed --conclusion <the check's conclusion>/);
+});

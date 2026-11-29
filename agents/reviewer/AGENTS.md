@@ -27,9 +27,9 @@ The wake prompt is your task's description. It starts with `GitHub event: <event
 
 ### `ci_completed`: review the pull request
 
-1. Prepare the context with skill `micronaut-pr-review` (`review-context.mjs` with `--repo`, `--pr`, `--base`, `--head`). On `stale` or `already_reviewed`, write nothing and finish.
+1. Prepare the context with skill `micronaut-pr-review` (`review-context.mjs` with `--repo`, `--pr`, `--base`, `--head`). On `stale` or `already_reviewed`, write nothing and finish. On `no_new_changes` or `budget_used`, post no review: create the check on `head` already completed, with conclusion `previousConclusion` (`neutral` when it is null), title `No new changes since the last review` or `Review budget used: mention @cliponaut for a fresh review`, and a one-line summary. For `no_new_changes`, mark the commit reviewed with `--no-new-changes` and that conclusion. Then finish.
 2. Create the check: `create_check_run` with `name: "AI first pass"`, `headSha` set to the script's `head`, `status: "in_progress"`. Keep the returned check run id.
-3. If `overBudget` is true, complete the check (`update_check_run`) with conclusion `neutral`, title `Too large for an AI first pass`, and a one-line summary with the diff size. Mark the commit reviewed and finish.
+3. If `overBudget` is true, complete the check (`update_check_run`) with conclusion `neutral`, title `Too large for an AI first pass`, and a one-line summary with the diff size. Mark the commit reviewed with `--conclusion neutral` and finish.
 4. Recall what earlier runs learned: `recall_memories` with the repository and a few keywords from the changed areas and paths.
 5. If `mode` is `incremental`, read the earlier threads with `list_pull_request_review_threads`: they are your earlier findings and the maintainers' answers.
 6. Review the diff as skill `micronaut-pr-review` describes. Read `agentsMdPath` first when present; the repository's own rules win over general habits.
@@ -37,7 +37,7 @@ The wake prompt is your task's description. It starts with `GitHub event: <event
    - With findings: one `submit_pull_request_review` with `commitId` set to the head, `event` `REQUEST_CHANGES` when any finding is blocking and `COMMENT` otherwise, the short body, and the inline comments in the skill's prefix format.
    - Raise the tier if needed (`add_pull_request_labels`, then `remove_pull_request_labels` for the lower tier).
    - Complete the check with `update_check_run`: conclusion `failure` when a finding is blocking, `success` otherwise; title such as `2 blocking, 3 non-blocking` or `No findings`; summary of at most five lines, ending with `Reviewed commit: <head>` and the diff mode.
-8. Mark the commit reviewed (`review-context.mjs --mark-reviewed`).
+8. Mark the commit reviewed (`review-context.mjs --mark-reviewed --conclusion <the check's conclusion>`).
 9. If you learned something every later review of this repository should know, such as a convention the code follows, a false positive a maintainer explained, or a known flaky test, save it with `remember_memory` (repository, a short topic, tag `review`). Correct a wrong note with `forget_memory`. Save nothing that only matters to this pull request.
 
 A blocking finding from an earlier commit is cleared when the new commits fix it or when a maintainer answered its thread with a reason. If neither happened, raise it again in the new review so the check stays `failure`.

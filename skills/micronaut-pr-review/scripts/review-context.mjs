@@ -16,6 +16,9 @@ const run = promisify(execFile);
 
 export const DEFAULT_BUDGET_CHARS = 120_000;
 export const AGENTS_MD_MAX_CHARS = 20_000;
+/** Reviews of one pull request after which only a mention (`--full`) starts another. */
+export const MAX_REVIEWS_PER_PULL_REQUEST = 4;
+const CONCLUSIONS = new Set(["success", "failure", "neutral"]);
 
 /** Paths whose diff nobody reviews by hand. They are listed, but left out of the diff. */
 export const EXCLUDED_PATH_PATTERNS = [
@@ -34,15 +37,20 @@ export const EXCLUDED_PATH_PATTERNS = [
 
 const USAGE = `Usage:
   review-context.mjs --repo owner/repo --pr <number> --base <branch> [--head <sha>] [--budget <chars>]
-  review-context.mjs --mark-reviewed --repo owner/repo --pr <number> --head <sha>
+  review-context.mjs --mark-reviewed --repo owner/repo --pr <number> --head <sha> --conclusion <success|failure|neutral>
 
 Options:
   --state-dir <dir>    Mirror and state location (default: $MICRONAUT_REVIEW_STATE_DIR or ~/.cache/micronaut-pr-review)
   --remote-url <url>   Clone source (default: https://github.com/<repo>.git)
-  --full               Ignore the last reviewed commit and prepare the whole pull request diff
+  --full               Ignore the last reviewed commit and the review budget, and prepare the whole
+                       pull request diff (a maintainer asked for a fresh review)
+  --conclusion <c>     With --mark-reviewed: the conclusion the AI first pass check got
+  --no-new-changes     With --mark-reviewed: the commit brought nothing new; the review count stays
 
 Prints one JSON object. "status" is "ready", "stale" (the pull request has a newer head than --head),
-or "already_reviewed" (--head was reviewed before).`;
+"already_reviewed" (--head was reviewed before), "no_new_changes" (the commits since the last review
+only merge the base branch in) or "budget_used" (the pull request had its reviews; only a mention
+starts another).`;
 
 export function parseArgs(argv) {
   const options = { budget: DEFAULT_BUDGET_CHARS, full: false, markReviewed: false };
@@ -66,6 +74,8 @@ export function parseArgs(argv) {
       case "--remote-url": options.remoteUrl = value(); break;
       case "--full": options.full = true; break;
       case "--mark-reviewed": options.markReviewed = true; break;
+      case "--conclusion": options.conclusion = value(); break;
+      case "--no-new-changes": options.noNewChanges = true; break;
       case "--help": case "-h": options.help = true; break;
       default: throw new Error(`Unknown option ${arg}.\n\n${USAGE}`);
     }
@@ -85,6 +95,9 @@ export function parseArgs(argv) {
   if (options.markReviewed) {
     if (!options.head || options.head.length !== 40) {
       throw new Error("--mark-reviewed needs the full 40-character --head SHA.");
+    }
+    if (options.conclusion !== undefined && !CONCLUSIONS.has(options.conclusion)) {
+      throw new Error("--conclusion must be success, failure or neutral.");
     }
   } else if (!/^[A-Za-z0-9._\/-]+$/.test(options.base ?? "") || options.base.includes("..")) {
     throw new Error("--base must be the pull request's base branch name.");
@@ -114,13 +127,21 @@ function stateFile(options) {
   return path.join(options.stateDir, "reviewed", `${options.repo.replace("/", "__")}__${options.pr}.json`);
 }
 
-async function readReviewedHead(options) {
+async function readReviewState(options) {
   try {
     const record = JSON.parse(await readFile(stateFile(options), "utf8"));
-    return typeof record.head === "string" ? record.head : undefined;
+    return {
+      head: typeof record.head === "string" ? record.head : undefined,
+      conclusion: CONCLUSIONS.has(record.conclusion) ? record.conclusion : undefined,
+      reviews: Number.isInteger(record.reviews) && record.reviews > 0 ? record.reviews : record.head ? 1 : 0,
+    };
   } catch {
-    return undefined;
+    return { head: undefined, conclusion: undefined, reviews: 0 };
   }
+}
+
+async function readReviewedHead(options) {
+  return (await readReviewState(options)).head;
 }
 
 async function writeJsonAtomically(file, value) {
@@ -187,15 +208,26 @@ function parseNumstat(output) {
   }, []);
 }
 
-/** Picks the diff range: the change since the last reviewed commit when that commit is an ancestor and no base branch was merged in since. */
+/**
+ * Picks the diff range: the change since the last reviewed commit when that commit is an ancestor.
+ * When the base branch was merged in since, the diff starts from the last reviewed commit merged
+ * with the base the pull request now builds on, so the base branch's own changes drop out and only
+ * the author's new work is left.
+ */
 async function chooseRange(gitDir, options, head, mergeBase) {
   const reviewed = options.full ? undefined : await readReviewedHead(options);
   if (!reviewed) return { mode: "full", from: mergeBase };
   const isAncestor = (await git(gitDir, ["merge-base", "--is-ancestor", reviewed, head], { allowFailure: true })) !== undefined;
   if (!isAncestor) return { mode: "full", from: mergeBase, note: "the last reviewed commit is no longer in the branch (force push)" };
   const merges = (await git(gitDir, ["rev-list", "--merges", `${reviewed}..${head}`])).trim();
-  if (merges) return { mode: "full", from: mergeBase, note: "a merge commit since the last review would mix base-branch changes into the incremental diff" };
-  return { mode: "incremental", from: reviewed };
+  if (!merges) return { mode: "incremental", from: reviewed };
+  const alreadyMerged = (await git(gitDir, ["merge-base", "--is-ancestor", mergeBase, reviewed], { allowFailure: true })) !== undefined;
+  if (alreadyMerged) return { mode: "incremental", from: reviewed };
+  const tree = (await git(gitDir, ["merge-tree", "--write-tree", "--no-messages", reviewed, mergeBase], { allowFailure: true }))?.trim().split("\n")[0];
+  if (!tree || !/^[0-9a-f]{40,64}$/.test(tree)) {
+    return { mode: "full", from: mergeBase, note: "the base branch merged in since the last review conflicts with the reviewed commit" };
+  }
+  return { mode: "incremental", from: tree, note: "the base branch was merged in since the last review; its changes are left out" };
 }
 
 export async function prepareReviewContext(options) {
@@ -211,8 +243,12 @@ export async function prepareReviewContext(options) {
   if (options.head && !head.startsWith(options.head)) {
     return { status: "stale", ...base, requestedHead: options.head };
   }
-  if (!options.full && (await readReviewedHead(options)) === head) {
+  const state = await readReviewState(options);
+  if (!options.full && state.head === head) {
     return { status: "already_reviewed", ...base };
+  }
+  if (!options.full && state.reviews >= MAX_REVIEWS_PER_PULL_REQUEST) {
+    return { status: "budget_used", ...base, reviews: state.reviews, previousConclusion: state.conclusion ?? null };
   }
 
   const mergeBase = (await git(gitDir, ["merge-base", `refs/base/${options.base}`, head])).trim();
@@ -220,6 +256,9 @@ export async function prepareReviewContext(options) {
   const files = parseNumstat(await git(gitDir, ["diff", "--numstat", "-z", "--no-renames", range.from, head]))
     .map((file) => ({ ...file, area: classifyPath(file.path) }));
   const excludedPaths = files.filter((file) => file.area === "generated").map((file) => file.path);
+  if (range.mode === "incremental" && files.length === 0) {
+    return { status: "no_new_changes", ...base, from: range.from, previousConclusion: state.conclusion ?? null, reviews: state.reviews };
+  }
 
   const diff = excludedPaths.length === files.length
     ? ""
@@ -256,6 +295,7 @@ export async function prepareReviewContext(options) {
     mergeBase,
     mirror: gitDir,
     mode: range.mode,
+    reviews: state.reviews,
     from: range.from,
     ...(range.note ? { note: range.note } : {}),
     files,
@@ -268,9 +308,21 @@ export async function prepareReviewContext(options) {
   };
 }
 
+/**
+ * Records the reviewed head and the check's conclusion. A commit that brought no new changes keeps
+ * the review count; every other one adds a review toward the pull request's budget.
+ */
 export async function markReviewed(options) {
-  await writeJsonAtomically(stateFile(options), { head: options.head, reviewedAt: new Date().toISOString() });
-  return { status: "marked", repository: options.repo, pullRequest: options.pr, head: options.head };
+  const state = await readReviewState(options);
+  const reviews = options.noNewChanges ? state.reviews : state.reviews + 1;
+  const conclusion = options.conclusion ?? state.conclusion;
+  await writeJsonAtomically(stateFile(options), {
+    head: options.head,
+    reviewedAt: new Date().toISOString(),
+    reviews,
+    ...(conclusion ? { conclusion } : {}),
+  });
+  return { status: "marked", repository: options.repo, pullRequest: options.pr, head: options.head, reviews };
 }
 
 async function main() {
