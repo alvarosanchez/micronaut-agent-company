@@ -86,6 +86,13 @@ curl -sS -X POST "$PAPERCLIP_URL/api/companies/import/preview" \
 
 Check that the preview only updates the agents and skills you expect, then send the same body to `/api/companies/import`.
 
+Then fix up each updated agent by hand; Paperclip 2026.1117 gets two things wrong on an import into an existing company:
+
+- It clears the managed-instructions fields of the agent's adapter config (`instructionsBundleMode` `managed`, `instructionsEntryFile` `AGENTS.md`, `instructionsRootPath`, `instructionsFilePath`). Note them before the import and set them back afterwards.
+- It does not replace an `AGENTS.md` that already exists. Write the package's `agents/<agent>/AGENTS.md`, without its frontmatter, through Paperclip's revision API: `PUT /api/agents/<agent id>/instructions-bundle/file` with the bundle's current revision as `baseRevisionId`.
+
+Check the agent's instructions in the Paperclip UI afterwards: an agent left on the old `AGENTS.md` keeps the previous release's behaviour.
+
 `replace` updates agents and skills with the same name in place, so the Reviewer keeps its agent id and the event routes keep working. It also overwrites edits made to them in the Paperclip UI, including a model changed there. Renaming an agent creates a new one: update the event routes to its new id and remove the old agent by hand.
 
 ## Development
