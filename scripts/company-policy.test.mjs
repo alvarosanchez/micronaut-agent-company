@@ -133,6 +133,14 @@ test("the QA Engineer never runs reports, discusses vulnerabilities or closes wi
   assert.match(skill, /Feature work is for maintainers|feature work is for maintainers/);
 });
 
+test("status: acknowledged hands an issue to the QA Engineer instead of stopping it", async () => {
+  const skill = await read("skills/micronaut-issue-triage/SKILL.md");
+  const stop = skill.split("\n").find((line) => line.startsWith("1. "));
+  assert.match(stop, /other than `status: acknowledged`/);
+  const { body } = frontmatter(await read("agents/qa-engineer/AGENTS.md"));
+  assert.match(body, /`status: acknowledged` is the maintainer's handoff to you/);
+});
+
 test("the QA Engineer reproduces only in the sandbox, on its own repro branch", async () => {
   const { body } = frontmatter(await read("agents/qa-engineer/AGENTS.md"));
   assert.match(body, /Reproduction runs only in the build sandbox, from a test you write yourself and push to your own `agent\/repro-<issue>` branch; never push anything else/);
