@@ -30,7 +30,10 @@ Tools the agents of this company use, all with `repository` as `owner/repo`:
 | `create_check_run`, `update_check_run` | The `AI first pass` check on the head commit |
 | `submit_pull_request_review` | One review, `COMMENT` or `REQUEST_CHANGES`, with inline comments; approving is refused |
 | `add_pull_request_labels`, `remove_pull_request_labels` | Raising a `risk-tier:` label |
-| `add_issue_comment` | Answering a mention on a pull request or issue |
+| `add_issue_comment` | Answering a mention on a pull request or issue; the QA Engineer's triage comment |
+| `get_issue`, `list_issue_comments` | The issue, its author's association, labels, assignees and comments |
+| `search_repository_items` | Duplicate candidates among issues and pull requests |
+| `update_issue` | Adding or removing `status:` and `closed:` labels, closing with a native reason |
 | `recall_memories`, `remember_memory`, `forget_memory` | The company memory shared by all agents |
 
-Pass `llmModel` with the model you run on to every tool that writes text to GitHub (`submit_pull_request_review`, `add_issue_comment`), so the AI-authorship footer names it.
+Pass `llmModel` with the model you run on to every tool that writes text to GitHub (`submit_pull_request_review`, `add_issue_comment`, `update_issue` with a body), so the AI-authorship footer names it.
