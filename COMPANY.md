@@ -3,7 +3,7 @@ name: Micronaut Agent Company
 description: Event-driven agent company that gives every micronaut-projects pull request an AI first-pass review before maintainers look at it, and triages incoming issues. Agents wake directly from GitHub App events and act on GitHub as the Cliponaut App; each wake runs on a hidden Paperclip wake issue that the plugin manages.
 slug: micronaut-agent-company
 schema: agentcompanies/v1
-version: 4.0.8
+version: 4.0.9
 license: MIT
 authors:
   - name: Álvaro Sánchez-Mariscal
