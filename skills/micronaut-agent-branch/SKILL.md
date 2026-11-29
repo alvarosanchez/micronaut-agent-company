@@ -1,17 +1,17 @@
 ---
 name: micronaut-agent-branch
-description: Work on an agent/* branch of a Micronaut repository without a token. A script checks the branch out from the public repository and turns local changes into push_branch_files parameters; the build sandbox runs the tests on what was pushed.
+description: Work on a cliponaut/* branch of a Micronaut repository without a token. A script checks the branch out from the public repository and turns local changes into push_branch_files parameters; the build sandbox runs the tests on what was pushed.
 license: MIT
 ---
 
 # Agent branches
 
-Agents change code only on branches under `agent/`: `agent/repro-<issue>` for a reproduction test, `agent/fix-<issue>` for a fix. The GitHub plugin commits them as the Cliponaut App with `push_branch_files`; nothing on this host has a token or a push URL, and nothing here builds or runs the repository's code.
+Agents change code only on branches under `cliponaut/`: one branch per issue, `cliponaut/issue-<issue>`, from the fix branch: the QA Engineer commits the failing reproduction test there, and the Engineer adds the fix on top and opens its pull request from the same branch. The GitHub plugin commits them as the Cliponaut App with `push_branch_files`; nothing on this host has a token or a push URL, and nothing here builds or runs the repository's code.
 
 ## Check out
 
 ```bash
-node <skill-directory>/scripts/agent-branch.mjs checkout --repo <owner/repo> --branch agent/fix-123 --base <fix branch> --dir "$PAPERCLIP_RUN_SCRATCH_DIR/wt"
+node <skill-directory>/scripts/agent-branch.mjs checkout --repo <owner/repo> --branch cliponaut/issue-123 --base <fix branch> --dir "$PAPERCLIP_RUN_SCRATCH_DIR/wt"
 ```
 
 A blobless clone of the public repository at the branch's head, or at the head of `--base` when the branch does not exist yet. The directory must be new. It prints `exists`, `headSha` and `baseSha`. Read and edit files there with your usual tools. Do not run `./gradlew`, tests or any script of the repository on this host: they run in the build sandbox.
@@ -19,7 +19,7 @@ A blobless clone of the public repository at the branch's head, or at the head o
 ## Push
 
 ```bash
-node <skill-directory>/scripts/agent-branch.mjs files --repo <owner/repo> --branch agent/fix-123 --dir "$PAPERCLIP_RUN_SCRATCH_DIR/wt" \
+node <skill-directory>/scripts/agent-branch.mjs files --repo <owner/repo> --branch cliponaut/issue-123 --dir "$PAPERCLIP_RUN_SCRATCH_DIR/wt" \
   --message "<commit message>" --out "$PAPERCLIP_RUN_SCRATCH_DIR/push.json"
 node <plugin-tools>/scripts/plugin-tool.mjs call paperclip-github-plugin:push_branch_files --params-file "$PAPERCLIP_RUN_SCRATCH_DIR/push.json"
 node <skill-directory>/scripts/agent-branch.mjs pushed --dir "$PAPERCLIP_RUN_SCRATCH_DIR/wt" --commit <commitSha from the push>
@@ -33,7 +33,7 @@ Commit messages are one line in the imperative, such as `Deserialize records wit
 
 ```bash
 node <plugin-tools>/scripts/plugin-tool.mjs call paperclip-github-plugin:run_in_sandbox \
-  --params '{"repository":"<owner/repo>","ref":"agent/fix-123","tasks":[":<module>:test"],"tests":["<fully qualified test class>"]}'
+  --params '{"repository":"<owner/repo>","ref":"cliponaut/issue-123","tasks":[":<module>:test"],"tests":["<fully qualified test class>"]}'
 ```
 
 The sandbox runs the branch's pushed head in a fresh machine with no access to anything but Maven repositories, and answers with `status` (`passed`, `failed`, `error`, `timeout`), `failedTests` and `logTail`. If it is still `queued` or `running` after the wait, call `get_sandbox_run` with the `runId`. A full module test run takes 10 minutes or more, so run one test class first and the module's tests once at the end. `error` or `timeout`, or a log that stops before the tests ran (a download, network or certificate failure), is an infrastructure problem, not a test result: never draw a conclusion from it. Hand the issue back with `retry_later` as your skill says, and stop.

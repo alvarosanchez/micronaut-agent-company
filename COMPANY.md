@@ -11,7 +11,7 @@ goals:
   - Give every human pull request in micronaut-projects an AI first-pass review, published as one GitHub review plus the `AI first pass` check, before maintainers spend time on it.
   - Triage every non-feature issue within the hour: answer questions, ask for missing details, close duplicates and already-fixed reports with evidence, and queue real bugs for reproduction.
   - Spend model tokens only on judgment. Filtering, CI-finish detection, deduplication, diff preparation and publishing are deterministic code in the GitHub plugin or in skill scripts.
-  - Never approve, merge, push outside the agents' own `agent/*` branches, resolve review threads or lower a risk tier. Merge authority stays with Micronaut maintainers.
+  - Never approve, merge, push outside the agents' own `cliponaut/*` branches, resolve review threads or lower a risk tier. Merge authority stays with Micronaut maintainers.
   - Fix validated bugs with a reproduction test and the smallest change that makes it pass, and see each fix pull request through CI and review.
   - Learn across runs through the shared company memory, so a repository convention or a known false positive is recorded once and recalled by every later run.
 tags:
@@ -29,8 +29,8 @@ Micronaut Agent Company is a small, event-driven company. It does not build feat
 | Agent | Wakes for | Writes to GitHub |
 | --- | --- | --- |
 | Reviewer | CI finished on the latest commit of an open, non-draft human pull request; or a comment that mentions the App | One review with inline comments, the `AI first pass` check, a raised `risk-tier:` label |
-| QA Engineer | The issue-type workflow labelled a maintainer's issue; a maintainer added `status: acknowledged` to an external issue; the reporter replied on an issue awaiting feedback | One triage comment; `status:` and `closed:` labels; closing questions, duplicates and already-fixed reports with GitHub's close reasons; a failing reproduction test on its own `agent/repro-*` branch |
-| Engineer | `status: validated` on an issue; CI results, reviews and comments on a pull request it opened | Commits on its own `agent/fix-*` branch; one pull request per issue to the fix branch; replies to reviews of it |
+| QA Engineer | The issue-type workflow labelled a maintainer's issue; a maintainer added `status: acknowledged` to an external issue; the reporter replied on an issue awaiting feedback | One triage comment; `status:` and `closed:` labels; closing questions, duplicates and already-fixed reports with GitHub's close reasons; a failing reproduction test on its own `cliponaut/issue-*` branch |
+| Engineer | `status: validated` on an issue; CI results, reviews and comments on a pull request it opened | Commits on its own `cliponaut/issue-*` branch; one pull request per issue to the fix branch; replies to reviews of it |
 | Steward | A weekly routine, Mondays 08:00 Madrid time | Closes issues that waited 30 days for feedback; reports stalled handoffs and idle agent pull requests to the board in its weekly task |
 
 Code runs only in the build sandbox: a fresh machine per run, reached through the plugin's `run_in_sandbox` tool, that builds a pushed commit with nothing but Maven repositories in reach. No agent host builds or runs repository code.

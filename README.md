@@ -15,8 +15,8 @@ Versions 1 to 3 ran a feature-delivery pipeline on synced Paperclip issues. Vers
 | Agent | Adapter | Wakes for | Writes to GitHub |
 | --- | --- | --- | --- |
 | Reviewer | `codex_local`, `cli` engine, `gpt-6.2-astra`, high effort | CI finished on an open, non-draft human pull request; a comment that mentions the App | One review with inline findings, the `AI first pass` check, a raised `risk-tier:` label |
-| QA Engineer | `codex_local`, `cli` engine, `gpt-6.2-sol`, medium effort | A `type:` label from the issue-type workflow on a maintainer's issue; `status: acknowledged` from a maintainer on an external issue; the reporter's reply on an issue awaiting feedback | One triage comment, `status:` and `closed:` labels, closing questions, duplicates and already-fixed reports, a failing reproduction test on `agent/repro-<issue>` |
-| Engineer | `codex_local`, `cli` engine, `gpt-6.2-sol`, high effort | `status: validated` on an issue; CI, reviews and comments on its own pull requests | Commits on `agent/fix-<issue>`, one pull request to the fix branch, replies to reviews |
+| QA Engineer | `codex_local`, `cli` engine, `gpt-6.2-sol`, medium effort | A `type:` label from the issue-type workflow on a maintainer's issue; `status: acknowledged` from a maintainer on an external issue; the reporter's reply on an issue awaiting feedback | One triage comment, `status:` and `closed:` labels, closing questions, duplicates and already-fixed reports, a failing reproduction test on `cliponaut/issue-<issue>` |
+| Engineer | `codex_local`, `cli` engine, `gpt-6.2-sol`, high effort | `status: validated` on an issue; CI, reviews and comments on its own pull requests | Commits on `cliponaut/issue-<issue>`, one pull request to the fix branch, replies to reviews |
 | Steward | `codex_local`, `cli` engine, `gpt-6.2-sol`, medium effort | The `weekly-steward-report` routine, Mondays 08:00 Europe/Madrid | Closes issues 30 days past a feedback request; a weekly report as the closing comment of its routine task |
 
 All run one at a time (`maxConcurrentRuns: 1`).
@@ -30,7 +30,7 @@ All run one at a time (`maxConcurrentRuns: 1`).
 
 ## What the Engineer does
 
-- Checks out `agent/fix-<issue>` from the fix branch with `skills/micronaut-agent-branch/scripts/agent-branch.mjs` (a blobless clone; no token on the host), brings in the QA Engineer's reproduction test, and makes the smallest fix in the module that owns the bug.
+- Checks out `cliponaut/issue-<issue>` from the fix branch with `skills/micronaut-agent-branch/scripts/agent-branch.mjs` (a blobless clone; no token on the host), continuing on the QA Engineer's branch with its reproduction test, and makes the smallest fix in the module that owns the bug.
 - Pushes through the plugin's `push_branch_files` and tests in the build sandbox (`run_in_sandbox`): the reproduction test, then the module's tests. Never builds or runs repository code on the host.
 - Opens one pull request with `create_pull_request`, in the repository's template with the review declaration filled in, and comments the link on the issue.
 - Follows up only on pull requests the App opened: fixes CI and Sonar failures its change caused, answers reviews, never resolves threads, and hands over to a maintainer after five follow-up pushes.
@@ -38,7 +38,7 @@ All run one at a time (`maxConcurrentRuns: 1`).
 ## What the QA Engineer does
 
 - Runs `skills/micronaut-issue-triage/scripts/triage-context.mjs`, which reads the issue form, the reported version, what a bug report is missing, links (never run), security words, duplicate search queries, and the repository's latest release and fix branch from a blobless mirror. No model tokens are spent on this.
-- Takes one outcome per run: points a security report to `SECURITY.md`; answers and closes a question; closes a clear duplicate or an already-fixed report with the link; asks for missing details and labels `status: awaiting feedback`; or reproduces a bug with one failing test on `agent/repro-<issue>` in the build sandbox and labels it `status: validated` (or `status: awaiting validation` when it does not reproduce), and labels other work `status: validated`. Feature requests are left to maintainers.
+- Takes one outcome per run: points a security report to `SECURITY.md`; answers and closes a question; closes a clear duplicate or an already-fixed report with the link; asks for missing details and labels `status: awaiting feedback`; or reproduces a bug with one failing test on `cliponaut/issue-<issue>` in the build sandbox and labels it `status: validated` (or closes it as `closed: cannot reproduce` when the test passes, deleting the branch), and labels other work `status: validated`. Feature requests are left to maintainers.
 - Never runs anything from a report on the host, never sets `type:` or `priority:` labels, and never touches pull requests.
 
 ## What the Reviewer does
