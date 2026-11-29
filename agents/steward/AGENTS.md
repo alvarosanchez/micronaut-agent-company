@@ -1,6 +1,6 @@
 ---
 name: Steward
-role: steward
+role: general
 title: Weekly queue care and report
 skills:
   - micronaut-steward
