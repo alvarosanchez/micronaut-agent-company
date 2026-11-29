@@ -32,6 +32,7 @@ Tools the agents of this company use, all with `repository` as `owner/repo`. Eac
 | `create_check_run`, `update_check_run` | The `AI first pass` check on the head commit | yes | | | |
 | `submit_pull_request_review` | One review, `COMMENT` or `REQUEST_CHANGES`, with inline comments; approving is refused | yes | | | |
 | `add_pull_request_labels`, `remove_pull_request_labels` | Raising a `risk-tier:` label | yes | | | |
+| `approve_pull_request_workflows` | Approving a first-time contributor's held fork CI, behind the plugin's fixed gate | yes | | | |
 | `add_issue_comment` | A comment on a pull request or issue | yes | yes | yes | yes |
 | `get_issue`, `list_issue_comments` | The issue, its author's association, labels, assignees and comments | yes | yes | yes | yes |
 | `search_repository_items` | Duplicate candidates; pull requests that already fix an issue | | yes | yes | yes |

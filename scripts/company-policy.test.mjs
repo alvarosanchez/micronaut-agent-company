@@ -53,6 +53,19 @@ test("the Reviewer's skills are the review skill and the plugin tool client", as
   assert.deepEqual((await readdir(new URL("skills/", root))).sort(), ["micronaut-agent-branch", "micronaut-bugfix", "micronaut-issue-triage", "micronaut-pr-review", "micronaut-steward", "paperclip-plugin-tools"]);
 });
 
+test("the Reviewer approves held fork CI only behind the plugin gate and its own read, else asks the code owners", async () => {
+  const { body } = frontmatter(await read("agents/reviewer/AGENTS.md"));
+  assert.match(body, /### `ci_approval_requested`: a first-time contributor's CI waits for approval/);
+  assert.match(body, /Approve them only when nothing in the change can do harm when CI runs it/);
+  assert.match(body, /call `approve_pull_request_workflows`/);
+  assert.match(body, /@-mention the users the repository's `CODEOWNERS` lists for the changed paths/);
+  assert.match(body, /Never approve the pull request itself/);
+  const tools = await read("skills/paperclip-plugin-tools/SKILL.md");
+  assert.match(tools.split("\n").find((line) => line.startsWith("| `approve_pull_request_workflows`")), /\| yes \| \| \| \|$/);
+  const readme = await read("README.md");
+  assert.match(readme, /"id": "approve-fork-ci",\n\s+"event": "ci_approval_requested",\n\s+"agentId": "<reviewer agent id>"/);
+});
+
 test("the Reviewer never approves, merges or resolves threads", async () => {
   const { body } = frontmatter(await read("agents/reviewer/AGENTS.md"));
   assert.match(body, /Never approve a pull request, merge it, push to it, close it, or resolve a review thread/);
@@ -244,7 +257,7 @@ test("every route in the README targets a declared event and the Engineer's foll
     assert.equal(route.ownPullRequestsOnly, true, route.id);
   }
   for (const route of routes.filter((entry) => entry.agentId === "<reviewer agent id>")) {
-    const expected = route.event === "ci_completed"
+    const expected = route.event === "ci_completed" || route.event === "ci_approval_requested"
       ? ["micronaut-build"]
       : ["cliponaut[bot]", "renovate[bot]", "dependabot[bot]", "micronaut-build"];
     assert.deepEqual(route.excludedAuthors, expected, `${route.id} skips automated pull requests`);
