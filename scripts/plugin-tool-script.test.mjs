@@ -31,13 +31,14 @@ async function fixture() {
     let raw = "";
     for await (const chunk of req) raw += chunk;
     const body = raw ? JSON.parse(raw) : null;
-    requests.push({ method: req.method, url: req.url, body });
+    requests.push({ method: req.method, url: req.url, body, runId: req.headers["x-paperclip-run-id"] });
     res.setHeader("content-type", "application/json");
     if (req.headers.authorization !== "Bearer test-agent-key") { res.statusCode = 401; res.end(JSON.stringify({ error: "unauthorized" })); return; }
     if (req.url === "/api/plugins/tools" && req.method === "GET") {
       if (req.headers["x-test-empty"] === "1") { res.end(JSON.stringify([])); return; }
       res.end(JSON.stringify([{ name: "paperclip-github-plugin:get_issue", description: "Fetch a GitHub issue", parametersSchema: { type: "object" } }])); return;
     }
+    if (req.url === `/api/issues/${ISSUE_ID}` && req.method === "PATCH") { res.end(JSON.stringify({ id: ISSUE_ID, status: body.status })); return; }
     if (req.url === `/api/issues/${ISSUE_ID}` && req.method === "GET") { res.end(JSON.stringify({ id: ISSUE_ID, companyId: COMPANY_ID, projectId: PROJECT_ID })); return; }
     if (req.url === "/api/plugins/tools/execute" && req.method === "POST") {
       if (!body.runContext?.agentId || !body.runContext?.runId || !body.runContext?.companyId) {
@@ -138,5 +139,24 @@ test("usage errors fail before any network access", async () => {
     assert.equal(unsafe.status, 1);
     assert.match(unsafe.stderr, /requires HTTPS outside loopback/);
     assert.equal(f.requests.length, 0);
+  } finally { await f.close(); }
+});
+
+test("finish sets the run's wake issue to done, and is a no-op without a task", async () => {
+  const f = await fixture();
+  try {
+    const result = await run(["finish"], f.baseUrl);
+    assert.equal(result.status, 0, result.stderr);
+    const patch = f.requests.find((r) => r.method === "PATCH");
+    assert.deepEqual([patch.url, patch.body, patch.runId], [`/api/issues/${ISSUE_ID}`, { status: "done" }, RUN_ID]);
+    assert.match(result.stdout, /"finished":true/);
+
+    const none = await run(["finish"], f.baseUrl, { PAPERCLIP_TASK_ID: "" });
+    assert.equal(none.status, 0, none.stderr);
+    assert.match(none.stdout, /"reason":"no task"/);
+    assert.equal(f.requests.filter((r) => r.method === "PATCH").length, 1);
+
+    const refused = await run(["finish"], f.baseUrl, { PAPERCLIP_TASK_ID: "66666666-6666-4666-8666-666666666666" });
+    assert.equal(refused.status, 2);
   } finally { await f.close(); }
 });

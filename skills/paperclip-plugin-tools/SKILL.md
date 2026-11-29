@@ -17,6 +17,8 @@ For parameters longer than a line, write them to a JSON file in `$PAPERCLIP_RUN_
 
 The script builds the exact `POST /api/plugins/tools/execute` body from `PAPERCLIP_API_URL`, `PAPERCLIP_API_KEY`, `PAPERCLIP_AGENT_ID`, `PAPERCLIP_RUN_ID` and `PAPERCLIP_COMPANY_ID`. Runs woken by GitHub events belong to no project, so no `projectId` is sent.
 
+End every run with `plugin-tool.mjs finish`. A run woken by the GitHub plugin works on a hidden wake issue (`PAPERCLIP_TASK_ID`), and `finish` sets it to done; a run with no task has nothing to close. It is the only Paperclip issue change an agent of this company makes.
+
 Exit codes: `0` success, `1` usage or environment error, `2` the gateway denied the call or the tool returned an error. On `2`, read the printed payload: `deny_default` means this agent has no tool-access grant for that tool, which is a deployment gap to report, not something to work around.
 
 Tools the agents of this company use, all with `repository` as `owner/repo`:
