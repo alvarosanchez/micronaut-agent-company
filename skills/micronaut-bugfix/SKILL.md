@@ -28,6 +28,8 @@ A fix is the smallest change in the module that owns the bug that makes the repr
 
 Push, then run the reproduction test in the build sandbox: it must fail before the fix (the QA Engineer's run, or one run of the test alone on `agent/repro-<issue>`) and pass after. Then run the module's whole `test` task once. At most three fix-and-test rounds per run; if it still fails, stop and comment on the issue what you tried and where it fails, remove `status: in progress`, and open no pull request.
 
+When the sandbox, GitHub or the runner fails instead (`error`, `timeout`, or a log that stops before the tests ran), that says nothing about your fix: remove `status: in progress`, call `retry_later` with the issue and one line on what failed, write nothing on GitHub, and finish; a later backlog run wakes you on the issue again and you continue from your pushed `agent/fix-<issue>` branch. When `retry_later` answers that no retries are left, comment once on the issue with what kept failing and leave it to a maintainer. On a pull request you opened, an infrastructure failure in the sandbox means: stop this run without pushing, and say in one comment on the pull request what failed.
+
 ## The pull request
 
 `create_pull_request` from `agent/fix-<issue>` to the fix branch, not a draft (the repository's CI skips drafts), with label `type: bug` (or the issue's type) and this description, kept under 250 words, plain prose, no headings beyond these:
