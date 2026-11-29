@@ -67,7 +67,7 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
 
 2. In the plugin's settings for the company, choose **GitHub App** access and enter the Cliponaut App's ID and private key.
 3. Under **GitHub events**, generate the webhook secret, then set the App's webhook URL to `https://<paperclip host>/api/plugins/paperclip-github-plugin/webhooks/github` with that secret, and subscribe the App to *Pull request*, *Issue comment*, *Pull request review comment*, *Check suite* and *Workflow run* events.
-4. Add the routes, with each agent's id (the QA routes need plugin 0.22 or newer, the Engineer's 0.24, `approve-fork-ci` 0.31 and the App's *Actions* write permission):
+4. Add the routes, with each agent's id (the QA routes need plugin 0.22 or newer, the Engineer's 0.24, `approve-fork-ci` 0.31 and the App's *Actions* write permission, `skipPrivateRepositories` 0.32):
 
    ```json
    [
@@ -75,6 +75,7 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
        "id": "first-pass",
        "event": "ci_completed",
        "agentId": "<reviewer agent id>",
+       "skipPrivateRepositories": true,
        "repositories": ["micronaut-projects/*"],
        "excludedAuthors": ["micronaut-build"],
        "backlogPerDay": 3
@@ -83,6 +84,7 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
        "id": "approve-fork-ci",
        "event": "ci_approval_requested",
        "agentId": "<reviewer agent id>",
+       "skipPrivateRepositories": true,
        "repositories": ["micronaut-projects/*"],
        "authorTrust": "external",
        "excludedAuthors": ["micronaut-build"]
@@ -91,6 +93,7 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
        "id": "ask-reviewer",
        "event": "issue_comment",
        "agentId": "<reviewer agent id>",
+       "skipPrivateRepositories": true,
        "repositories": ["micronaut-projects/*"],
        "excludedAuthors": ["cliponaut[bot]", "renovate[bot]", "dependabot[bot]", "micronaut-build"]
      },
@@ -98,6 +101,7 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
        "id": "ask-reviewer-inline",
        "event": "pull_request_review_comment",
        "agentId": "<reviewer agent id>",
+       "skipPrivateRepositories": true,
        "repositories": ["micronaut-projects/*"],
        "excludedAuthors": ["cliponaut[bot]", "renovate[bot]", "dependabot[bot]", "micronaut-build"]
      },
@@ -105,6 +109,7 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
        "id": "triage-maintainer-issue",
        "event": "issues",
        "agentId": "<qa engineer agent id>",
+       "skipPrivateRepositories": true,
        "repositories": ["micronaut-projects/micronaut-serialization"],
        "authorTrust": "maintainer",
        "addLabels": ["status: acknowledged"],
@@ -116,6 +121,7 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
        "id": "triage-acknowledged-issue",
        "event": "issues",
        "agentId": "<qa engineer agent id>",
+       "skipPrivateRepositories": true,
        "repositories": ["micronaut-projects/micronaut-serialization"],
        "authorTrust": "external",
        "handoffLabels": ["status: acknowledged"],
@@ -126,6 +132,7 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
        "id": "triage-feedback",
        "event": "issue_comment",
        "agentId": "<qa engineer agent id>",
+       "skipPrivateRepositories": true,
        "repositories": ["micronaut-projects/micronaut-serialization"],
        "requireMention": false,
        "requiredLabels": ["status: awaiting feedback"],
@@ -135,6 +142,7 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
        "id": "fix-validated-issue",
        "event": "issues",
        "agentId": "<engineer agent id>",
+       "skipPrivateRepositories": true,
        "repositories": ["micronaut-projects/micronaut-serialization"],
        "handoffLabels": ["status: validated"],
        "excludedLabels": ["status: in progress"],
@@ -144,6 +152,7 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
        "id": "fix-ci",
        "event": "ci_completed",
        "agentId": "<engineer agent id>",
+       "skipPrivateRepositories": true,
        "repositories": ["micronaut-projects/micronaut-serialization"],
        "ownPullRequestsOnly": true
      },
@@ -151,6 +160,7 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
        "id": "fix-review",
        "event": "pull_request_review",
        "agentId": "<engineer agent id>",
+       "skipPrivateRepositories": true,
        "repositories": ["micronaut-projects/micronaut-serialization"],
        "ownPullRequestsOnly": true,
        "requireMention": false
@@ -159,6 +169,7 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
        "id": "fix-comment",
        "event": "issue_comment",
        "agentId": "<engineer agent id>",
+       "skipPrivateRepositories": true,
        "repositories": ["micronaut-projects/micronaut-serialization"],
        "ownPullRequestsOnly": true,
        "requireMention": false,
@@ -167,7 +178,7 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
    ]
    ```
 
-   The Reviewer's comment routes leave the Engineer's pull requests to the Engineer. A review with inline comments, or a reply in a review thread, arrives as one `pull_request_review` event, so the Engineer needs no route for single review comments. `addLabels` (plugin 0.31) marks maintainers' issues `status: acknowledged` when triage starts, like external issues a maintainer acknowledged. `backlogPerDay` (plugin 0.25) feeds open items that predate the routes a few a day, newest first; the excluded `status:` labels keep issues that were already triaged out of it. The QA and Engineer routes start on the pilot repository; widen `repositories` to `micronaut-projects/*` once the pilot holds. Subscribe the App to *Issues* and *Pull request review* events too. `approve-fork-ci` wakes the Reviewer when a first-time contributor's fork CI waits for approval: it approves the runs when the plugin's fixed gate and its own reading of the diff find nothing that could do harm in CI, and otherwise asks the code owners in one comment.
+   The Reviewer's comment routes leave the Engineer's pull requests to the Engineer. A review with inline comments, or a reply in a review thread, arrives as one `pull_request_review` event, so the Engineer needs no route for single review comments. `addLabels` (plugin 0.31) marks maintainers' issues `status: acknowledged` when triage starts, like external issues a maintainer acknowledged. `backlogPerDay` (plugin 0.25) feeds open items that predate the routes a few a day, newest first; the excluded `status:` labels keep issues that were already triaged out of it. The QA and Engineer routes start on the pilot repository; widen `repositories` to `micronaut-projects/*` once the pilot holds. Subscribe the App to *Issues* and *Pull request review* events too. Every route sets `skipPrivateRepositories`: the review and triage scripts and the build sandbox read repositories through anonymous public clones, so they cannot work on private ones. `approve-fork-ci` wakes the Reviewer when a first-time contributor's fork CI waits for approval: it approves the runs when the plugin's fixed gate and its own reading of the diff find nothing that could do harm in CI, and otherwise asks the code owners in one comment.
 
 5. Give each agent a tool-access grant for the plugin tools listed for it in `skills/paperclip-plugin-tools/SKILL.md`, and nothing else.
 6. Install the build sandbox runner (see [Build sandbox runner](#build-sandbox-runner)) and configure it in the plugin config (`sandboxRunnerUrls` and `sandboxRunnerTokenRefs`, plugin 0.24 or newer).

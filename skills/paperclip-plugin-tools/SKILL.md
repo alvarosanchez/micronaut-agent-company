@@ -13,7 +13,7 @@ node <skill-directory>/scripts/plugin-tool.mjs call paperclip-github-plugin:get_
   --params '{"repository":"micronaut-projects/micronaut-core","pullRequestNumber":12345}'
 ```
 
-For parameters longer than a line, write them to a JSON file in `$PAPERCLIP_RUN_SCRATCH_DIR` and pass `--params-file <path>`. `plugin-tool.mjs list` prints the tools this agent may call and their parameter schemas.
+For parameters longer than a line, write them to a JSON file in `$PAPERCLIP_RUN_SCRATCH_DIR` and pass `--params-file <path>`. The parameters of every tool are listed below, so you do not need to look them up. `plugin-tool.mjs list` prints one line per tool this agent may call, and `plugin-tool.mjs list --schemas <tool>` prints a tool's full schema; use them only when a call is refused for a parameter you cannot place.
 
 The script builds the exact `POST /api/plugins/tools/execute` body from `PAPERCLIP_API_URL`, `PAPERCLIP_API_KEY`, `PAPERCLIP_AGENT_ID`, `PAPERCLIP_RUN_ID` and `PAPERCLIP_COMPANY_ID`. Runs woken by GitHub events belong to no project, so no `projectId` is sent.
 
@@ -46,4 +46,34 @@ Tools the agents of this company use, all with `repository` as `owner/repo`. Eac
 | `update_pull_request` | Closing an external pull request its author abandoned (only `state`) | | | | yes |
 | `recall_memories`, `remember_memory`, `forget_memory` | The company memory shared by all agents | yes | yes | yes | yes |
 
-Pass `llmModel` with the model you run on to every tool that writes text to GitHub (`submit_pull_request_review`, `add_issue_comment`, `reply_to_review_thread`, `create_pull_request`, `update_issue` with a body), so the AI-authorship footer names it.
+## Parameters
+
+Required first; `?` marks optional ones. `repository` is always `owner/repo`.
+
+- `add_issue_comment`: `repository` string, `body` string, `issueNumber` integer
+- `add_pull_request_labels`: `repository` string, `labels` [string], `pullRequestNumber` integer
+- `approve_pull_request_workflows`: `repository` string, `pullRequestNumber` integer
+- `create_check_run`: `repository` string, `name` string, `text?` string, `title?` string, `status?` queued|in_progress|completed, `headSha?` string, `summary?` string, `conclusion?` success|failure|neutral|cancelled|skipped|timed_out|action_required, `detailsUrl?` string, `externalId?` string, `pullRequestNumber?` integer
+- `create_pull_request`: `repository` string, `base` string, `body` string, `head` string, `title` string, `draft?` boolean, `labels?` [string]
+- `delete_agent_branch`: `repository` string, `branch` string
+- `forget_memory`: `repository` string, `topic` string
+- `get_issue`: `repository` string, `issueNumber` integer
+- `get_pull_request_checks`: `repository` string, `pullRequestNumber` integer
+- `get_pull_request`: `repository` string, `pullRequestNumber` integer
+- `get_sandbox_run`: `runId` string, `waitSeconds?` integer
+- `list_issue_comments`: `repository` string, `issueNumber` integer
+- `list_pull_request_files`: `repository` string, `pullRequestNumber` integer
+- `list_pull_request_review_threads`: `repository` string, `pullRequestNumber` integer
+- `push_branch_files`: `repository` string, `files` [{path: string, delete?: boolean, content?: string}], `branch` string, `message` string, `baseBranch?` string, `expectedHeadSha?` string
+- `recall_memories`: `repository` string, `tags?` [string], `limit?` integer, `query?` string
+- `remember_memory`: `repository` string, `topic` string, `content` string, `tags?` [string]
+- `remove_pull_request_labels`: `repository` string, `labels` [string], `pullRequestNumber` integer
+- `reply_to_review_thread`: `body` string, `threadId` string
+- `requeue_for_agent`: `repository` string, `number` integer, `reason` string, `routeId` string
+- `retry_later`: `repository` string, `reason` string, `issueNumber` integer
+- `run_in_sandbox`: `repository` string, `ref` string, `tasks` [string], `tests?` [string], `waitSeconds?` integer
+- `search_repository_items`: `repository` string, `query` string, `type?` issue|pull_request|all, `limit?` integer, `state?` open|closed|all, `author?` string, `labels?` [string], `assignee?` string
+- `submit_pull_request_review`: `repository` string, `body` string, `pullRequestNumber` integer, `event?` COMMENT|REQUEST_CHANGES, `comments?` [{body: string, line: integer, path: string, side?: LEFT|RIGHT, startLine?: integer, startSide?: LEFT|RIGHT}], `commitId?` string
+- `update_check_run`: `repository` string, `checkRunId` integer, `text?` string, `title?` string, `status?` queued|in_progress|completed, `summary?` string, `conclusion?` success|failure|neutral|cancelled|skipped|timed_out|action_required, `detailsUrl?` string, `externalId?` string
+- `update_issue`: `repository` string, `issueNumber` integer, `body?` string, `state?` open|closed, `title?` string, `addLabels?` [string], `setLabels?` [string], `stateReason?` completed|not_planned|duplicate|reopened, `addAssignees?` [string], `removeLabels?` [string], `setAssignees?` [string], `milestoneNumber?` integer|null, `removeAssignees?` [string], `duplicateIssueNumber?` integer
+- `update_pull_request`: `repository` string, `pullRequestNumber` integer, `base?` string, `body?` string, `state?` open|closed, `title?` string, `labels?` [string], `isDraft?` boolean

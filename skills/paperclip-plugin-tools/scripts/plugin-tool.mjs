@@ -10,9 +10,12 @@ import { readFileSync } from "node:fs";
 
 function usage() {
   return `Usage:
-  plugin-tool.mjs list
+  plugin-tool.mjs list [--schemas [<tool>...]]
   plugin-tool.mjs call <pluginId:tool> [--params '<json object>' | --params-file <path>]
   plugin-tool.mjs finish [--summary-file <markdown file>]
+
+list prints one line per tool this agent may call: its name and parameters, required first, optional
+ones marked with ?. --schemas prints the full JSON schemas instead, of the named tools or of all.
 
 finish sets the run's wake issue (PAPERCLIP_TASK_ID) to done. A run with no task has nothing to close.
 --summary-file adds the file's text (at most 20,000 characters) as the closing comment; only the
@@ -22,6 +25,13 @@ Environment: PAPERCLIP_API_URL, PAPERCLIP_API_KEY, PAPERCLIP_AGENT_ID, PAPERCLIP
 PAPERCLIP_COMPANY_ID. PAPERCLIP_PROJECT_ID is sent when set; runs woken by GitHub events have none.
 
 Exit codes: 0 success; 1 usage or environment error; 2 the gateway denied or the tool returned an error.`;
+}
+
+/** `a, b, c?` from a JSON schema: required parameters first, optional ones marked with `?`. */
+function describeParameters(schema) {
+  const properties = Object.keys(schema?.properties ?? {}).filter((name) => name !== "llmModel");
+  const required = new Set(Array.isArray(schema?.required) ? schema.required : []);
+  return [...properties.filter((name) => required.has(name)), ...properties.filter((name) => !required.has(name)).map((name) => `${name}?`)].join(", ");
 }
 
 function required(value, name) {
@@ -62,8 +72,9 @@ function parseArgs(argv) {
   const command = argv.shift();
   if (!command || command === "--help" || command === "-h") return { command: "help" };
   if (command === "list") {
-    if (argv.length) throw new Error(`Unexpected argument: ${argv[0]}`);
-    return { command };
+    if (argv.length === 0) return { command, schemas: false, names: [] };
+    if (argv[0] !== "--schemas") throw new Error(`Unexpected argument: ${argv[0]}`);
+    return { command, schemas: true, names: argv.slice(1).map((name) => name.includes(":") ? name : `paperclip-github-plugin:${name}`) };
   }
   if (command === "finish") {
     if (argv.length === 0) return { command };
@@ -111,8 +122,16 @@ async function main() {
   if (parsed.command === "list") {
     const response = await request(client, "/api/plugins/tools");
     if (!response.ok) throw new Error(`GET /api/plugins/tools failed: ${response.status} ${response.payload?.error ?? ""}`.trim());
-    const tools = Array.isArray(response.payload) ? response.payload : response.payload?.tools ?? response.payload?.items ?? [];
-    process.stdout.write(`${JSON.stringify({ count: tools.length, tools: tools.map((t) => ({ name: t.name ?? t.toolName ?? t.id, description: t.description ?? null, parametersSchema: t.parametersSchema ?? t.inputSchema ?? null })) }, null, 2)}\n`);
+    const tools = (Array.isArray(response.payload) ? response.payload : response.payload?.tools ?? response.payload?.items ?? [])
+      .map((t) => ({ name: t.name ?? t.toolName ?? t.id, description: t.description ?? null, parametersSchema: t.parametersSchema ?? t.inputSchema ?? null }));
+    if (parsed.schemas) {
+      const chosen = parsed.names.length ? tools.filter((t) => parsed.names.includes(t.name)) : tools;
+      process.stdout.write(`${JSON.stringify({ count: chosen.length, tools: chosen }, null, 2)}\n`);
+      return chosen.length === 0 ? 2 : 0;
+    }
+    // One line per tool keeps this cheap to read; the skill lists every parameter already.
+    for (const t of tools) process.stdout.write(`${t.name}(${describeParameters(t.parametersSchema)})\n`);
+    if (tools.length === 0) process.stdout.write("no tools: this agent has no tool-access grant\n");
     return tools.length === 0 ? 2 : 0;
   }
   if (parsed.command === "finish") {

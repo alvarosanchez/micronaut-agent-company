@@ -247,6 +247,17 @@ test("the Engineer never runs code on the host, merges, resolves threads or weak
   assert.match(skill, /\| \*\*AI use\*\*                  \| agent-generated \|/);
 });
 
+test("the tools skill lists the parameters of every tool in its table, so agents need not look them up", async () => {
+  const skill = await read("skills/paperclip-plugin-tools/SKILL.md");
+  const table = skill.split("\n").filter((line) => line.startsWith("| `"));
+  const tools = table.flatMap((line) => [...line.split("|")[1].matchAll(/`([a-z_]+)`/g)].map((match) => match[1]));
+  assert.ok(tools.length > 20);
+  for (const tool of tools) {
+    assert.match(skill, new RegExp(`^- \`${tool}\`: \`repository\`|^- \`${tool}\`: \``, "m"), `${tool} has a parameter line`);
+  }
+  assert.match(skill, /`plugin-tool\.mjs list` prints one line per tool/);
+});
+
 test("every route in the README targets a declared event and the Engineer's follow-ups are own pull requests only", async () => {
   const readme = await read("README.md");
   const routes = JSON.parse(readme.match(/4\. Add the routes[\s\S]*?```json\n([\s\S]*?)\n   ```/)[1]);
@@ -255,6 +266,9 @@ test("every route in the README targets a declared event and the Engineer's foll
   assert.deepEqual(engineer[0].handoffLabels, ["status: validated"]);
   for (const route of engineer.slice(1)) {
     assert.equal(route.ownPullRequestsOnly, true, route.id);
+  }
+  for (const route of routes) {
+    assert.equal(route.skipPrivateRepositories, true, `${route.id} skips private repositories`);
   }
   for (const route of routes.filter((entry) => entry.agentId === "<reviewer agent id>")) {
     const expected = route.event === "ci_completed" || route.event === "ci_approval_requested"

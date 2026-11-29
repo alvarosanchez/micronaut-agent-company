@@ -39,7 +39,10 @@ async function fixture() {
     if (req.headers.authorization !== "Bearer test-agent-key") { res.statusCode = 401; res.end(JSON.stringify({ error: "unauthorized" })); return; }
     if (req.url === "/api/plugins/tools" && req.method === "GET") {
       if (req.headers["x-test-empty"] === "1") { res.end(JSON.stringify([])); return; }
-      res.end(JSON.stringify([{ name: "paperclip-github-plugin:get_issue", description: "Fetch a GitHub issue", parametersSchema: { type: "object" } }])); return;
+      res.end(JSON.stringify([
+        { name: "paperclip-github-plugin:get_issue", description: "Fetch a GitHub issue", parametersSchema: { type: "object", required: ["repository"], properties: { repository: { type: "string" }, issueNumber: { type: "integer" } } } },
+        { name: "paperclip-github-plugin:add_issue_comment", description: "Comment", parametersSchema: { type: "object", required: ["body"], properties: { body: { type: "string" }, llmModel: { type: "string" }, repository: { type: "string" } } } }
+      ])); return;
     }
     if (req.url === `/api/issues/${ISSUE_ID}` && req.method === "PATCH") { res.end(JSON.stringify({ id: ISSUE_ID, status: body.status })); return; }
     if (req.url === `/api/issues/${ISSUE_ID}` && req.method === "GET") { res.end(JSON.stringify({ id: ISSUE_ID, companyId: COMPANY_ID, projectId: PROJECT_ID })); return; }
@@ -111,13 +114,27 @@ test("gateway denials and tool-level errors exit 2 with the payload printed", as
   } finally { await f.close(); }
 });
 
-test("list prints the gateway tool inventory", async () => {
+test("list prints one line per tool, required parameters first", async () => {
   const f = await fixture();
   try {
     const result = await run(["list"], f.baseUrl);
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /"count": 1/);
-    assert.match(result.stdout, /paperclip-github-plugin:get_issue/);
+    assert.equal(result.stdout, "paperclip-github-plugin:get_issue(repository, issueNumber?)\npaperclip-github-plugin:add_issue_comment(body, repository?)\n");
+  } finally { await f.close(); }
+});
+
+test("list --schemas prints the full schemas, of the named tools or of all", async () => {
+  const f = await fixture();
+  try {
+    const one = await run(["list", "--schemas", "get_issue"], f.baseUrl);
+    assert.equal(one.status, 0, one.stderr);
+    const parsed = JSON.parse(one.stdout);
+    assert.equal(parsed.count, 1);
+    assert.equal(parsed.tools[0].name, "paperclip-github-plugin:get_issue");
+    assert.deepEqual(parsed.tools[0].parametersSchema.required, ["repository"]);
+    assert.equal(JSON.parse((await run(["list", "--schemas"], f.baseUrl)).stdout).count, 2);
+    assert.equal((await run(["list", "--schemas", "missing_tool"], f.baseUrl)).status, 2);
+    assert.equal((await run(["list", "--verbose"], f.baseUrl)).status, 1);
   } finally { await f.close(); }
 });
 
@@ -126,7 +143,7 @@ test("list exits 2 on an empty inventory (fail-closed gateway with no bound prof
   try {
     const result = await run(["list"], f.baseUrl, { PLUGIN_TOOL_TEST_EMPTY: "1" });
     assert.equal(result.status, 2);
-    assert.match(result.stdout, /"count": 0/);
+    assert.match(result.stdout, /no tools: this agent has no tool-access grant/);
   } finally { await f.close(); }
 });
 
