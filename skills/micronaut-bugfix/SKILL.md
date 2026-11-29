@@ -11,9 +11,10 @@ A fix is the smallest change in the module that owns the bug that makes the repr
 ## Before writing code
 
 1. Read the issue, its comments and the QA Engineer's triage comment. It names the component, the fix branch (the branch whose `projectVersion` is the next patch of the latest release) and, when it reproduced the bug, the branch `agent/repro-<issue>` with the failing test.
-2. Fix only `type: bug`, `type: regression`, `type: docs` and `type: dependency-upgrade` issues labelled `status: validated`. Anything else, or an issue with `status: in progress` or an open pull request that already fixes it (search with `search_repository_items`), gets no work.
-3. Recall memories for the repository (`recall_memories`, tags `fix`, `triage`).
-4. Check out `agent/fix-<issue>` from the fix branch (skill `micronaut-agent-branch`). When a reproduction branch exists, bring its test file into the worktree: `git -C <wt> fetch origin agent/repro-<issue>` and `git -C <wt> checkout FETCH_HEAD -- <test path>`.
+2. Fix only `type: bug`, `type: regression`, `type: docs` and `type: dependency-upgrade` issues labelled `status: validated`. Anything else, an issue assigned to a person, an issue with `status: in progress`, or one an open pull request already fixes (search with `search_repository_items`) gets no work.
+3. Take the issue: add `status: in progress` with `update_issue`, so maintainers see the Engineer is on it. GitHub Apps cannot be assignees, so this label is the mark. Keep it while your pull request is open; when you stop without a pull request, remove it in the same run.
+4. Recall memories for the repository (`recall_memories`, tags `fix`, `triage`).
+5. Check out `agent/fix-<issue>` from the fix branch (skill `micronaut-agent-branch`). When a reproduction branch exists, bring its test file into the worktree: `git -C <wt> fetch origin agent/repro-<issue>` and `git -C <wt> checkout FETCH_HEAD -- <test path>`.
 
 ## The change
 
@@ -25,7 +26,7 @@ A fix is the smallest change in the module that owns the bug that makes the repr
 
 ## Test
 
-Push, then run the reproduction test in the build sandbox: it must fail before the fix (the QA Engineer's run, or one run of the test alone on `agent/repro-<issue>`) and pass after. Then run the module's whole `test` task once. At most three fix-and-test rounds per run; if it still fails, stop and comment on the issue what you tried and where it fails, without opening a pull request.
+Push, then run the reproduction test in the build sandbox: it must fail before the fix (the QA Engineer's run, or one run of the test alone on `agent/repro-<issue>`) and pass after. Then run the module's whole `test` task once. At most three fix-and-test rounds per run; if it still fails, stop and comment on the issue what you tried and where it fails, remove `status: in progress`, and open no pull request.
 
 ## The pull request
 

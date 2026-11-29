@@ -35,7 +35,7 @@ Tools the agents of this company use, all with `repository` as `owner/repo`. Eac
 | `add_issue_comment` | A comment on a pull request or issue | yes | yes | yes | yes |
 | `get_issue`, `list_issue_comments` | The issue, its author's association, labels, assignees and comments | yes | yes | yes | yes |
 | `search_repository_items` | Duplicate candidates; pull requests that already fix an issue | | yes | yes | yes |
-| `update_issue` | Adding or removing `status:` and `closed:` labels, closing with a native reason | | yes | | yes |
+| `update_issue` | Adding or removing `status:` and `closed:` labels, closing with a native reason; the Engineer's `status: in progress` | | yes | yes | yes |
 | `push_branch_files` | Commits on the agent's own `agent/repro-*` or `agent/fix-*` branch | | yes | yes | |
 | `create_pull_request` | One pull request from `agent/fix-<issue>` | | | yes | |
 | `run_in_sandbox`, `get_sandbox_run` | Gradle tasks for a pushed commit in the build sandbox | | yes | yes | |

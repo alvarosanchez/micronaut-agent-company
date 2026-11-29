@@ -133,12 +133,25 @@ test("the QA Engineer never runs reports, discusses vulnerabilities or closes wi
   assert.match(skill, /Feature work is for maintainers|feature work is for maintainers/);
 });
 
-test("status: acknowledged hands an issue to the QA Engineer instead of stopping it", async () => {
+test("only an assignee means a person is on an issue; labels never stop triage", async () => {
   const skill = await read("skills/micronaut-issue-triage/SKILL.md");
   const stop = skill.split("\n").find((line) => line.startsWith("1. "));
-  assert.match(stop, /other than `status: acknowledged`/);
+  assert.match(stop, /which only an assignee shows/);
+  assert.match(stop, /Labels never mean that a person is on an issue/);
   const { body } = frontmatter(await read("agents/qa-engineer/AGENTS.md"));
-  assert.match(body, /`status: acknowledged` is the maintainer's handoff to you/);
+  assert.match(body, /`status: acknowledged` is the maintainer's handoff to you\. Only an assignee means a person is already on an issue; labels never do/);
+});
+
+test("the Engineer marks the issues it takes with status: in progress and clears it when it gives up", async () => {
+  const skill = await read("skills/micronaut-bugfix/SKILL.md");
+  assert.match(skill, /Take the issue: add `status: in progress` with `update_issue`/);
+  assert.match(skill, /when you stop without a pull request, remove it in the same run/);
+  const { body } = frontmatter(await read("agents/engineer/AGENTS.md"));
+  assert.match(body, /The only label you change on an issue is `status: in progress`/);
+  const tools = await read("skills/paperclip-plugin-tools/SKILL.md");
+  assert.match(tools.split("\n").find((line) => line.startsWith("| `update_issue`")), /\| yes \| yes \| yes \|$/);
+  const readme = await read("README.md");
+  assert.match(readme, /"handoffLabels": \["status: validated"\],\n\s+"excludedLabels": \["status: in progress"\]/);
 });
 
 test("the QA Engineer reproduces only in the sandbox, on its own repro branch", async () => {
