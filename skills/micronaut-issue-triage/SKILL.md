@@ -48,7 +48,7 @@ A reproduction is one new test, in the module that owns the component and in the
 1. Check out `agent/repro-<issue>` from `fixBranch` (skill `micronaut-agent-branch`).
 2. Add the test, named after the behaviour (for example `RecordCompactConstructorSpec`), with a comment linking the issue. Change nothing else.
 3. Push it and run that test class alone with `run_in_sandbox`.
-4. `failed`, and `failedTests` shows the reported symptom (the exception or the wrong value): reproduced. `passed`: not reproduced on the fix branch, which may mean it is already fixed there (see outcome 7) or the report lacks a detail. A compile error in your test is your mistake: fix it, at most twice. `error` or `timeout`, or a log that stops before your test ran (a download, network or certificate failure): the sandbox failed, which says nothing about the bug. Follow "When the infrastructure fails" below.
+4. `failed`, and `failedTests` shows the reported symptom (the exception or the wrong value): reproduced. `passed`: not reproduced on the fix branch, which may mean it is already fixed there (see outcome 7) or the report lacks a detail. A compile error in your test, or `failed` with no `failedTests` because Gradle could not find the task or project ("Cannot locate tasks", "project … not found"), is your mistake: fix it, at most twice. Take project paths from the root `settings.gradle` or `settings.gradle.kts` (`git --git-dir <mirror> show <branch>:settings.gradle.kts`), which may rename or nest projects. `error` or `timeout`, or a log that stops before your test ran (a download, network or certificate failure): the sandbox failed, which says nothing about the bug. Follow "When the infrastructure fails" below.
 
 ## When the infrastructure fails
 

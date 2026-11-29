@@ -172,6 +172,12 @@ test("an infrastructure failure goes back to the backlog with retry_later instea
   assert.match(tools, /\| `retry_later` \| .* \| \| yes \| yes \| \|/);
 });
 
+test("a wrong Gradle task or project path is the QA Engineer's own mistake to fix, not a result", async () => {
+  const skill = await read("skills/micronaut-issue-triage/SKILL.md");
+  assert.match(skill, /because Gradle could not find the task or project \("Cannot locate tasks", "project … not found"\), is your mistake: fix it, at most twice/);
+  assert.match(skill, /Take project paths from the root `settings\.gradle` or `settings\.gradle\.kts`/);
+});
+
 test("the QA Engineer reproduces only in the sandbox, on its own repro branch", async () => {
   const { body } = frontmatter(await read("agents/qa-engineer/AGENTS.md"));
   assert.match(body, /Reproduction runs only in the build sandbox, from a test you write yourself and push to your own `agent\/repro-<issue>` branch; never push anything else/);
