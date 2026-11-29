@@ -138,7 +138,7 @@ export function parseReleaseTags(lsRemoteOutput) {
   const versions = [];
   for (const line of String(lsRemoteOutput ?? "").split("\n")) {
     const match = line.match(/refs\/tags\/v?(\d+)\.(\d+)\.(\d+)$/);
-    if (match) versions.push({ text: `${match[1]}.${match[2]}.${match[3]}`, major: Number(match[1]), minor: Number(match[2]), patch: Number(match[3]) });
+    if (match) versions.push({ text: `${match[1]}.${match[2]}.${match[3]}`, tag: line.slice(line.indexOf("refs/tags/") + 10), major: Number(match[1]), minor: Number(match[2]), patch: Number(match[3]) });
   }
   return versions.sort((left, right) => compareVersions(right, left));
 }
@@ -184,6 +184,32 @@ export function releaseFacts(releases, branchVersions, reported) {
   };
 }
 
+/**
+ * The Gradle projects a settings file includes, with the path Gradle knows them by. Micronaut's
+ * build renames every project to micronaut-<name> when the settings turn on standardized names.
+ */
+export function parseGradleProjects(settings) {
+  const text = String(settings ?? "");
+  const standardized = /useStandardizedProjectNames(\.set\(\s*true\s*\)|\s*=\s*true)/.test(text);
+  const projects = [];
+  for (const call of text.matchAll(/^\s*include\s*\(?([^)\n]*)\)?/gm)) {
+    for (const name of call[1].matchAll(/["']([^"']+)["']/g)) {
+      const segments = name[1].replace(/^:/, "").split(":");
+      const named = standardized ? segments.map((segment) => (segment.startsWith("micronaut-") ? segment : `micronaut-${segment}`)) : segments;
+      projects.push({ dir: segments.join("/"), path: `:${named.join(":")}` });
+    }
+  }
+  return projects;
+}
+
+/** Commits on the fix branch since the latest release, newest first: fixes not released yet. */
+export function parseCommitLog(log) {
+  return String(log ?? "").split("\n").filter(Boolean).map((line) => {
+    const [sha, ...subject] = line.split("\t");
+    return { sha, subject: subject.join("\t") };
+  });
+}
+
 async function git(gitDir, args, { allowFailure = false } = {}) {
   try {
     const { stdout } = await run("git", ["--git-dir", gitDir, ...args], { maxBuffer: 64 * 1024 * 1024 });
@@ -225,12 +251,30 @@ export async function readRepositoryFacts(options) {
   return { gitDir, defaultBranch, releases, branchVersions };
 }
 
+/** The fix branch's Gradle projects and the commits it has on top of the latest release. */
+export async function readFixBranchFacts(gitDir, fixBranch, latestTag) {
+  if (!fixBranch) return { gradleProjects: [], unreleasedCommits: null };
+  const settings = await git(gitDir, ["show", `refs/heads/${fixBranch}:settings.gradle.kts`], { allowFailure: true })
+    ?? await git(gitDir, ["show", `refs/heads/${fixBranch}:settings.gradle`], { allowFailure: true });
+  let unreleasedCommits = null;
+  if (latestTag) {
+    const fetched = await git(gitDir, ["fetch", "--quiet", "--no-tags", `--shallow-exclude=refs/tags/${latestTag}`, "--filter=blob:none", "origin",
+      `+refs/heads/${fixBranch}:refs/heads/${fixBranch}`], { allowFailure: true });
+    if (fetched !== undefined) {
+      unreleasedCommits = parseCommitLog(await git(gitDir, ["log", "--format=%h%x09%s", "-n", "50", `refs/heads/${fixBranch}`], { allowFailure: true }));
+    }
+  }
+  return { gradleProjects: parseGradleProjects(settings), unreleasedCommits };
+}
+
 export async function prepareTriageContext(options, readFacts = readRepositoryFacts) {
   const issue = JSON.parse(await readFile(options.issueFile, "utf8"));
   const body = issue.body ?? "";
   const fields = parseIssueForm(body);
   const reported = parseVersion(fields.version) ?? parseVersion(fields.environment) ?? null;
   const facts = await readFacts(options);
+  const release = releaseFacts(facts.releases, facts.branchVersions, reported);
+  const fixFacts = facts.gitDir ? await readFixBranchFacts(facts.gitDir, release.fixBranch, facts.releases[0]?.tag) : { gradleProjects: [], unreleasedCommits: null };
   const form = Object.keys(fields).some((name) => ["expected", "actual", "steps", "version"].includes(name)) ? "bug_report"
     : fields.description !== undefined ? "other" : "none";
   return {
@@ -246,7 +290,8 @@ export async function prepareTriageContext(options, readFacts = readRepositoryFa
     searchQueries: searchQueries(issue.title, body),
     defaultBranch: facts.defaultBranch,
     mirror: facts.gitDir,
-    ...releaseFacts(facts.releases, facts.branchVersions, reported),
+    ...release,
+    ...fixFacts,
   };
 }
 

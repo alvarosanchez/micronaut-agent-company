@@ -175,15 +175,17 @@ test("an infrastructure failure goes back to the backlog with retry_later instea
 test("a wrong Gradle task or project path is the QA Engineer's own mistake to fix, not a result", async () => {
   const skill = await read("skills/micronaut-issue-triage/SKILL.md");
   assert.match(skill, /because Gradle could not find the task or project \("Cannot locate tasks", "project … not found"\), is your mistake: fix it, at most twice/);
-  assert.match(skill, /Take project paths from the root `settings\.gradle` or `settings\.gradle\.kts`/);
+  assert.match(skill, /Take the project path from `gradleProjects`/);
 });
 
 test("a bug that does not reproduce is closed as cannot reproduce, and awaiting validation always names a maintainer", async () => {
   const triage = await read("skills/micronaut-issue-triage/SKILL.md");
   assert.match(triage, /Every validation ends in a next action by someone, never in a label alone/);
-  assert.match(triage, /It passes: the bug does not reproduce\..*Label `closed: cannot reproduce` and close with `stateReason` `not_planned`/);
+  assert.match(triage, /It passes otherwise: the bug does not reproduce\..*Label `closed: cannot reproduce` and close with `stateReason` `not_planned`/);
   assert.match(triage, /add `status: awaiting validation`, and @-mention the maintainer who owns the decision/);
   assert.doesNotMatch(triage, /so a maintainer decides/);
+  assert.match(triage, /Not released yet: a commit in `unreleasedCommits` fixes the same symptom/);
+  assert.match(triage, /Never call this "cannot reproduce"/);
 });
 
 test("one cliponaut/issue-<n> branch carries an issue from reproduction to pull request, and is deleted when it leads nowhere", async () => {
