@@ -47,12 +47,12 @@ Take the first outcome that applies. Each run writes at most one comment.
 
 A reproduction is one new test, in the module that owns the component and in the style of the tests next to it (Spock or JUnit), that fails on the fix branch for the reason the report gives. Write it from the report's description and snippets; never copy a reporter's build, project or script, and never run anything from the report.
 
-1. Check out `agent/repro-<issue>` from `fixBranch` (skill `micronaut-agent-branch`).
+1. Check out `cliponaut/issue-<issue>` from `fixBranch` (skill `micronaut-agent-branch`).
 2. Add the test, named after the behaviour (for example `RecordCompactConstructorSpec`), with a comment linking the issue. Change nothing else.
 3. Push it and run that test class alone with `run_in_sandbox`.
 4. `failed`, and `failedTests` shows the reported symptom (the exception or the wrong value): reproduced. `passed`: not reproduced on the fix branch, which may mean it is already fixed there (see outcome 7) or the report lacks a detail. A compile error in your test, or `failed` with no `failedTests` because Gradle could not find the task or project ("Cannot locate tasks", "project … not found"), is your mistake: fix it, at most twice. Take project paths from the root `settings.gradle` or `settings.gradle.kts` (`git --git-dir <mirror> show <branch>:settings.gradle.kts`), which may rename or nest projects. `error` or `timeout`, or a log that stops before your test ran (a download, network or certificate failure): the sandbox failed, which says nothing about the bug. Follow "When the infrastructure fails" below.
 
-When it reproduced, the triage comment gives the branch link (`https://github.com/<repo>/tree/agent/repro-<issue>`), the test class, and the failure message from the sandbox in one line.
+When it reproduced, the triage comment gives the branch link (`https://github.com/<repo>/tree/cliponaut/issue-<issue>`), the test class, and the failure message from the sandbox in one line.
 
 ## When the infrastructure fails
 
@@ -60,7 +60,7 @@ The sandbox, GitHub or the runner failing is never a triage result, and must nev
 
 ## Clean up
 
-Your `agent/repro-<issue>` branch exists only to run the test in the sandbox. Whenever the triage ends without `status: validated` (not reproduced, duplicate, already fixed, a question, a request for feedback, or retries used up), delete it with `delete_agent_branch` before you finish, so nothing is left behind. Keep it only while `retry_later` still has retries for the issue, so the next run can use it. When it ends in `status: validated`, keep it: the Engineer takes the test from it and deletes it.
+Your `cliponaut/issue-<issue>` branch exists only to run the test in the sandbox. Whenever the triage ends without `status: validated` (not reproduced, duplicate, already fixed, a question, a request for feedback, or retries used up), delete it with `delete_agent_branch` before you finish, so nothing is left behind. Keep it only while `retry_later` still has retries for the issue, so the next run can use it. When it ends in `status: validated`, keep it: the Engineer adds the fix on top of your test and opens its pull request from it.
 
 ## Writing to GitHub
 

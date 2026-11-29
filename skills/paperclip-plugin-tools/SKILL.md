@@ -36,10 +36,10 @@ Tools the agents of this company use, all with `repository` as `owner/repo`. Eac
 | `get_issue`, `list_issue_comments` | The issue, its author's association, labels, assignees and comments | yes | yes | yes | yes |
 | `search_repository_items` | Duplicate candidates; pull requests that already fix an issue | | yes | yes | yes |
 | `update_issue` | Adding or removing `status:` and `closed:` labels, closing with a native reason; the Engineer's `status: in progress` | | yes | yes | yes |
-| `push_branch_files` | Commits on the agent's own `agent/repro-*` or `agent/fix-*` branch | | yes | yes | |
-| `create_pull_request` | One pull request from `agent/fix-<issue>` | | | yes | |
+| `push_branch_files` | Commits on the issue's `cliponaut/issue-<issue>` branch | | yes | yes | |
+| `create_pull_request` | One pull request from `cliponaut/issue-<issue>` | | | yes | |
 | `run_in_sandbox`, `get_sandbox_run` | Gradle tasks for a pushed commit in the build sandbox | | yes | yes | |
-| `delete_agent_branch` | Deleting your own `agent/` branch when it is no longer needed (refused while an open pull request uses it) | | yes | yes | |
+| `delete_agent_branch` | Deleting your own `cliponaut/` branch when it is no longer needed (refused while an open pull request uses it) | | yes | yes | |
 | `retry_later` | Handing an issue back to the backlog after an infrastructure failure (at most 3 times per issue) | | yes | yes | |
 | `recall_memories`, `remember_memory`, `forget_memory` | The company memory shared by all agents | yes | yes | yes | yes |
 

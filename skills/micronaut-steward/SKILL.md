@@ -54,4 +54,4 @@ Needs a maintainer: <the stalled handoffs and pull requests of steps 2 and 3, wi
 Memory: <removals, or "no changes">
 ```
 
-Count "this week" with searches over the last 7 days: triage comments are App comments on issues (`commenter:app/cliponaut type:issue updated:>=<7d>`), reproductions are issues that got `status: validated` with an `agent/repro-` link, fix pull requests are `author:app/cliponaut created:>=<7d>` and `merged:>=<7d>`, reviews are `reviewed-by:app/cliponaut type:pr updated:>=<7d>`. When a number cannot be found, write `n/a`; never guess.
+Count "this week" with searches over the last 7 days: triage comments are App comments on issues (`commenter:app/cliponaut type:issue updated:>=<7d>`), reproductions are issues that got `status: validated` with a `cliponaut/issue-` link, fix pull requests are `author:app/cliponaut created:>=<7d>` and `merged:>=<7d>`, reviews are `reviewed-by:app/cliponaut type:pr updated:>=<7d>`. When a number cannot be found, write `n/a`; never guess.

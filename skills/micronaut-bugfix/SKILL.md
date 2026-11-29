@@ -1,6 +1,6 @@
 ---
 name: micronaut-bugfix
-description: Fix a validated Micronaut bug on an agent/fix-* branch, from the QA Engineer's failing test, and open one pull request to the fix branch; then follow it through CI, Sonar and maintainer reviews until a maintainer decides.
+description: Fix a validated Micronaut bug on a cliponaut/issue-* branch, from the QA Engineer's failing test, and open one pull request to the fix branch; then follow it through CI, Sonar and maintainer reviews until a maintainer decides.
 license: MIT
 ---
 
@@ -10,11 +10,11 @@ A fix is the smallest change in the module that owns the bug that makes the repr
 
 ## Before writing code
 
-1. Read the issue, its comments and the QA Engineer's triage comment. It names the component, the fix branch (the branch whose `projectVersion` is the next patch of the latest release) and, when it reproduced the bug, the branch `agent/repro-<issue>` with the failing test.
+1. Read the issue, its comments and the QA Engineer's triage comment. It names the component, the fix branch (the branch whose `projectVersion` is the next patch of the latest release) and, when it reproduced the bug, the branch `cliponaut/issue-<issue>` with the failing test.
 2. Fix only `type: bug`, `type: regression`, `type: docs` and `type: dependency-upgrade` issues labelled `status: validated`. Anything else, an issue assigned to a person, an issue with `status: in progress`, or one an open pull request already fixes (search with `search_repository_items`) gets no work.
 3. Take the issue: add `status: in progress` with `update_issue`, so maintainers see the Engineer is on it. GitHub Apps cannot be assignees, so this label is the mark. Keep it while your pull request is open; when you stop without a pull request, remove it in the same run.
 4. Recall memories for the repository (`recall_memories`, tags `fix`, `triage`).
-5. Check out `agent/fix-<issue>` from the fix branch (skill `micronaut-agent-branch`). When a reproduction branch exists, bring its test file into the worktree: `git -C <wt> fetch origin agent/repro-<issue>` and `git -C <wt> checkout FETCH_HEAD -- <test path>`.
+5. Check out `cliponaut/issue-<issue>` (skill `micronaut-agent-branch`). It already holds the QA Engineer's failing test on top of the fix branch; add the fix on top of it. When the issue needed no reproduction (`docs`, `dependency-upgrade`, `task`), the branch is new: give the fix branch as `--base`.
 
 ## The change
 
@@ -26,13 +26,13 @@ A fix is the smallest change in the module that owns the bug that makes the repr
 
 ## Test
 
-Push, then run the reproduction test in the build sandbox: it must fail before the fix (the QA Engineer's run, or one run of the test alone on `agent/repro-<issue>`) and pass after. Then run the module's whole `test` task once. At most three fix-and-test rounds per run; if it still fails, stop and comment on the issue what you tried and where it fails, remove `status: in progress`, delete your `agent/fix-<issue>` branch with `delete_agent_branch`, and open no pull request.
+Push, then run the reproduction test in the build sandbox: it must fail before the fix (the QA Engineer's run on the branch before your commits) and pass after. Then run the module's whole `test` task once. At most three fix-and-test rounds per run; if it still fails, stop and comment on the issue what you tried and where it fails, remove `status: in progress`, and open no pull request. When the branch holds the QA Engineer's failing test, keep it and name it in the comment, since a maintainer needs that test; when you created it yourself (no reproduction), delete it with `delete_agent_branch`.
 
-When the sandbox, GitHub or the runner fails instead (`error`, `timeout`, or a log that stops before the tests ran), that says nothing about your fix: remove `status: in progress`, call `retry_later` with the issue and one line on what failed, write nothing on GitHub, and finish; a later backlog run wakes you on the issue again and you continue from your pushed `agent/fix-<issue>` branch. When `retry_later` answers that no retries are left, comment once on the issue with what kept failing, delete your `agent/fix-<issue>` branch, and leave it to a maintainer. On a pull request you opened, an infrastructure failure in the sandbox means: stop this run without pushing, and say in one comment on the pull request what failed.
+When the sandbox, GitHub or the runner fails instead (`error`, `timeout`, or a log that stops before the tests ran), that says nothing about your fix: remove `status: in progress`, call `retry_later` with the issue and one line on what failed, write nothing on GitHub, and finish; a later backlog run wakes you on the issue again and you continue from your pushed `cliponaut/issue-<issue>` branch. When `retry_later` answers that no retries are left, comment once on the issue with what kept failing, keep or delete the branch as above, and leave it to a maintainer. On a pull request you opened, an infrastructure failure in the sandbox means: stop this run without pushing, and say in one comment on the pull request what failed.
 
 ## The pull request
 
-`create_pull_request` from `agent/fix-<issue>` to the fix branch, not a draft (the repository's CI skips drafts), with label `type: bug` (or the issue's type) and this description, kept under 250 words, plain prose, no headings beyond these:
+`create_pull_request` from `cliponaut/issue-<issue>` to the fix branch, not a draft (the repository's CI skips drafts), with label `type: bug` (or the issue's type) and this description, kept under 250 words, plain prose, no headings beyond these:
 
 ```
 Fixes #<issue>
@@ -65,7 +65,7 @@ Fixes #<issue>
 | **API or behaviour change** | no              |
 ```
 
-Tick the documentation box when you changed docs. Use T2 and `yes` when public API or default behaviour changed, T0 when only tests, docs or build files changed. Then comment once on the issue with the link to the pull request, and delete `agent/repro-<issue>` with `delete_agent_branch`: its test now lives on your fix branch.
+Tick the documentation box when you changed docs. Use T2 and `yes` when public API or default behaviour changed, T0 when only tests, docs or build files changed. Then comment once on the issue with the link to the pull request. The branch stays: it is the pull request's head.
 
 ## Following up on your pull request
 

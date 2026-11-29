@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Local working copies for agent branches, with no GitHub token: `checkout` makes a blobless clone
-// of the public repository at an agent/* branch (or at its base when the branch is new), and `files` turns the worktree's changes into the exact parameters of the GitHub plugin's
+// of the public repository at a cliponaut/* branch (or at its base when the branch is new), and `files` turns the worktree's changes into the exact parameters of the GitHub plugin's
 // push_branch_files tool. The plugin then commits them as the Cliponaut App.
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -11,14 +11,14 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 
-export const AGENT_BRANCH_PREFIX = "agent/";
+export const AGENT_BRANCH_PREFIX = "cliponaut/";
 export const MAX_FILES = 50;
 export const MAX_FILE_BYTES = 1024 * 1024;
 const FORBIDDEN_PREFIXES = [".github/workflows/", ".github/actions/"];
 
 const USAGE = `Usage:
-  agent-branch.mjs checkout --repo owner/repo --branch agent/<name> [--base <branch>] --dir <worktree>
-  agent-branch.mjs files --dir <worktree> --repo owner/repo --branch agent/<name> --message <text> --out <params.json>
+  agent-branch.mjs checkout --repo owner/repo --branch cliponaut/<name> [--base <branch>] --dir <worktree>
+  agent-branch.mjs files --dir <worktree> --repo owner/repo --branch cliponaut/<name> --message <text> --out <params.json>
                    [--base <branch>]
 
 checkout prints {"dir","branch","exists","headSha","base","baseSha"}. When the branch exists the
@@ -68,12 +68,12 @@ export function parseArgs(argv) {
   return options;
 }
 
-/** The same rule the plugin applies: a branch under agent/ with a safe name. */
+/** The same rule the plugin applies: a branch under cliponaut/ with a safe name. */
 export function assertAgentBranch(branch) {
   const name = String(branch).trim().replace(/^refs\/heads\//, "");
   if (!name.startsWith(AGENT_BRANCH_PREFIX) || name === AGENT_BRANCH_PREFIX || !/^[A-Za-z0-9._/-]+$/.test(name)
     || name.includes("..") || name.endsWith("/") || name.endsWith(".lock")) {
-    throw new Error(`--branch must be a branch under ${AGENT_BRANCH_PREFIX}, such as ${AGENT_BRANCH_PREFIX}fix-123.`);
+    throw new Error(`--branch must be a branch under ${AGENT_BRANCH_PREFIX}, such as ${AGENT_BRANCH_PREFIX}issue-123.`);
   }
   return name;
 }
