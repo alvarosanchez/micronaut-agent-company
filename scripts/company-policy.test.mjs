@@ -178,11 +178,11 @@ test("a wrong Gradle task or project path is the QA Engineer's own mistake to fi
   assert.match(skill, /Take project paths from the root `settings\.gradle` or `settings\.gradle\.kts`/);
 });
 
-test("a bug that does not reproduce always gets a named next owner", async () => {
+test("a bug that does not reproduce is closed as cannot reproduce, and awaiting validation always names a maintainer", async () => {
   const triage = await read("skills/micronaut-issue-triage/SKILL.md");
-  assert.match(triage, /the issue still needs a next owner, never just a label/);
-  assert.match(triage, /ask that one question, and add `status: awaiting feedback`/);
-  assert.match(triage, /add `status: awaiting validation` and @-mention the maintainer who owns the decision/);
+  assert.match(triage, /Every validation ends in a next action by someone, never in a label alone/);
+  assert.match(triage, /It passes: the bug does not reproduce\..*Label `closed: cannot reproduce` and close with `stateReason` `not_planned`/);
+  assert.match(triage, /add `status: awaiting validation`, and @-mention the maintainer who owns the decision/);
   assert.doesNotMatch(triage, /so a maintainer decides/);
 });
 
