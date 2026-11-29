@@ -39,6 +39,7 @@ Tools the agents of this company use, all with `repository` as `owner/repo`. Eac
 | `push_branch_files` | Commits on the agent's own `agent/repro-*` or `agent/fix-*` branch | | yes | yes | |
 | `create_pull_request` | One pull request from `agent/fix-<issue>` | | | yes | |
 | `run_in_sandbox`, `get_sandbox_run` | Gradle tasks for a pushed commit in the build sandbox | | yes | yes | |
+| `retry_later` | Handing an issue back to the backlog after an infrastructure failure (at most 3 times per issue) | | yes | yes | |
 | `recall_memories`, `remember_memory`, `forget_memory` | The company memory shared by all agents | yes | yes | yes | yes |
 
 Pass `llmModel` with the model you run on to every tool that writes text to GitHub (`submit_pull_request_review`, `add_issue_comment`, `reply_to_review_thread`, `create_pull_request`, `update_issue` with a body), so the AI-authorship footer names it.

@@ -161,6 +161,17 @@ test("the Engineer marks the issues it takes with status: in progress and clears
   assert.match(readme, /"handoffLabels": \["status: validated"\],\n\s+"excludedLabels": \["status: in progress"\]/);
 });
 
+test("an infrastructure failure goes back to the backlog with retry_later instead of parking the issue", async () => {
+  const triage = await read("skills/micronaut-issue-triage/SKILL.md");
+  assert.match(triage, /## When the infrastructure fails/);
+  assert.match(triage, /Call `retry_later`/);
+  assert.doesNotMatch(triage, /treat it as not reproduced/);
+  const bugfix = await read("skills/micronaut-bugfix/SKILL.md");
+  assert.match(bugfix, /remove `status: in progress`, call `retry_later`/);
+  const tools = await read("skills/paperclip-plugin-tools/SKILL.md");
+  assert.match(tools, /\| `retry_later` \| .* \| \| yes \| yes \| \|/);
+});
+
 test("the QA Engineer reproduces only in the sandbox, on its own repro branch", async () => {
   const { body } = frontmatter(await read("agents/qa-engineer/AGENTS.md"));
   assert.match(body, /Reproduction runs only in the build sandbox, from a test you write yourself and push to your own `agent\/repro-<issue>` branch; never push anything else/);

@@ -48,7 +48,11 @@ A reproduction is one new test, in the module that owns the component and in the
 1. Check out `agent/repro-<issue>` from `fixBranch` (skill `micronaut-agent-branch`).
 2. Add the test, named after the behaviour (for example `RecordCompactConstructorSpec`), with a comment linking the issue. Change nothing else.
 3. Push it and run that test class alone with `run_in_sandbox`.
-4. `failed`, and `failedTests` shows the reported symptom (the exception or the wrong value): reproduced. `passed`: not reproduced on the fix branch, which may mean it is already fixed there (see outcome 7) or the report lacks a detail. A compile error in your test is your mistake: fix it, at most twice. `error` or `timeout`: the sandbox failed; treat it as not reproduced and say so.
+4. `failed`, and `failedTests` shows the reported symptom (the exception or the wrong value): reproduced. `passed`: not reproduced on the fix branch, which may mean it is already fixed there (see outcome 7) or the report lacks a detail. A compile error in your test is your mistake: fix it, at most twice. `error` or `timeout`, or a log that stops before your test ran (a download, network or certificate failure): the sandbox failed, which says nothing about the bug. Follow "When the infrastructure fails" below.
+
+## When the infrastructure fails
+
+The sandbox, GitHub or the runner failing is never a triage result, and must never leave an issue waiting on nobody. Call `retry_later` with the repository, the issue number and one line on what failed (the run id and the error), write nothing on GitHub about the failure, and finish. A later backlog run wakes you on the issue again. When `retry_later` answers that no retries are left, comment once with what kept failing (the run ids and the error, in two lines) and add `status: awaiting validation`, so a maintainer decides.
 
 The triage comment then gives the branch link (`https://github.com/<repo>/tree/agent/repro-<issue>`), the test class, and the failure message from the sandbox in one line.
 
