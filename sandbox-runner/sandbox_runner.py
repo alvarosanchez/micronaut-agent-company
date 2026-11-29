@@ -119,6 +119,18 @@ def parse_wrapper_properties(text):
     return props["distributionUrl"], match.group(1), checksum
 
 
+def classify(exit_code, log_lines):
+    """passed, failed, or error when Gradle never got to run the build (the wrapper or the JVM
+    failed before it), which says nothing about the code and is worth retrying later."""
+    if exit_code == 0:
+        return "passed"
+    text = "\n".join(log_lines)
+    if "BUILD FAILED" in text or "FAILURE: Build failed" in text:
+        return "failed"
+    log_lines.append("runner: Gradle did not run the build; reporting an infrastructure error")
+    return "error"
+
+
 def gradle_args(tasks, tests):
     args = list(tasks)
     for test in tests:
@@ -303,7 +315,7 @@ class SbxExecutor:
                 log_lines.append("runner: the 45-minute limit was reached")
                 return "timeout", None, []
             failed = self._results(name)
-            return ("passed" if code == 0 else "failed"), code, failed
+            return classify(code, log_lines), code, failed
         except subprocess.TimeoutExpired:
             log_lines.append("runner: a sandbox step timed out")
             return "error", None, []

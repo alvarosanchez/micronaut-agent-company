@@ -66,6 +66,15 @@ class T(unittest.TestCase):
                     "distributionUrl=https\\://services.gradle.org/distributions/gradle-9.7.1-bin.zip\ndistributionSha256Sum=nope",
                     "# nothing"):
             self.assertIsNone(sr.parse_wrapper_properties(bad), bad)
+    def test_classify(self):
+        self.assertEqual(sr.classify(0, ["BUILD SUCCESSFUL"]), "passed")
+        self.assertEqual(sr.classify(1, ["> Task :test FAILED", "BUILD FAILED in 9s"]), "failed")
+        self.assertEqual(sr.classify(1, ["FAILURE: Build failed with an exception.", "* What went wrong:"]), "failed")
+        lines = ["Downloading https://services.gradle.org/distributions/gradle-9.7.1-bin.zip",
+                 "Exception in thread \"main\" javax.net.ssl.SSLHandshakeException: PKIX path building failed"]
+        self.assertEqual(sr.classify(1, lines), "error")
+        self.assertIn("infrastructure error", lines[-1])
+
     def test_args(self):
         self.assertEqual(sr.gradle_args(["test"],["A","B"]),["test","--tests","A","--tests","B","--no-daemon","--console=plain"])
 if __name__ == "__main__":
