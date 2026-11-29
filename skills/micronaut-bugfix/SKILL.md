@@ -26,9 +26,9 @@ A fix is the smallest change in the module that owns the bug that makes the repr
 
 ## Test
 
-Push, then run the reproduction test in the build sandbox: it must fail before the fix (the QA Engineer's run, or one run of the test alone on `agent/repro-<issue>`) and pass after. Then run the module's whole `test` task once. At most three fix-and-test rounds per run; if it still fails, stop and comment on the issue what you tried and where it fails, remove `status: in progress`, and open no pull request.
+Push, then run the reproduction test in the build sandbox: it must fail before the fix (the QA Engineer's run, or one run of the test alone on `agent/repro-<issue>`) and pass after. Then run the module's whole `test` task once. At most three fix-and-test rounds per run; if it still fails, stop and comment on the issue what you tried and where it fails, remove `status: in progress`, delete your `agent/fix-<issue>` branch with `delete_agent_branch`, and open no pull request.
 
-When the sandbox, GitHub or the runner fails instead (`error`, `timeout`, or a log that stops before the tests ran), that says nothing about your fix: remove `status: in progress`, call `retry_later` with the issue and one line on what failed, write nothing on GitHub, and finish; a later backlog run wakes you on the issue again and you continue from your pushed `agent/fix-<issue>` branch. When `retry_later` answers that no retries are left, comment once on the issue with what kept failing and leave it to a maintainer. On a pull request you opened, an infrastructure failure in the sandbox means: stop this run without pushing, and say in one comment on the pull request what failed.
+When the sandbox, GitHub or the runner fails instead (`error`, `timeout`, or a log that stops before the tests ran), that says nothing about your fix: remove `status: in progress`, call `retry_later` with the issue and one line on what failed, write nothing on GitHub, and finish; a later backlog run wakes you on the issue again and you continue from your pushed `agent/fix-<issue>` branch. When `retry_later` answers that no retries are left, comment once on the issue with what kept failing, delete your `agent/fix-<issue>` branch, and leave it to a maintainer. On a pull request you opened, an infrastructure failure in the sandbox means: stop this run without pushing, and say in one comment on the pull request what failed.
 
 ## The pull request
 
@@ -65,7 +65,7 @@ Fixes #<issue>
 | **API or behaviour change** | no              |
 ```
 
-Tick the documentation box when you changed docs. Use T2 and `yes` when public API or default behaviour changed, T0 when only tests, docs or build files changed. Then comment once on the issue with the link to the pull request.
+Tick the documentation box when you changed docs. Use T2 and `yes` when public API or default behaviour changed, T0 when only tests, docs or build files changed. Then comment once on the issue with the link to the pull request, and delete `agent/repro-<issue>` with `delete_agent_branch`: its test now lives on your fix branch.
 
 ## Following up on your pull request
 
