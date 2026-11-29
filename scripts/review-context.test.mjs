@@ -125,7 +125,7 @@ test("prepares the full diff first, then only the change since the last review",
   assert.equal(forced.files.length, 4);
 });
 
-test("falls back to the full diff after a force push or a merge from the base branch", async () => {
+test("falls back to the full diff after a force push, and leaves a merged base branch out", async () => {
   const fixture = createOrigin();
   const first = fixture.commit({ "src/main/java/io/micronaut/Foo.java": "class Foo { int x; }\n" }, "first");
   const state = path.join(fixture.root, "state");
@@ -150,7 +150,30 @@ test("falls back to the full diff after a force push or a merge from the base br
   sh(fixture.work, "merge", "--quiet", "--no-edit", "4.9.x");
   sh(fixture.work, "push", "--quiet", "--force", "origin", "HEAD:refs/pull/7/head");
   const merged = await prepareReviewContext(optionsFor(fixture));
-  assert.equal(merged.mode, "full");
-  assert.match(merged.note, /merge commit/);
-  assert.deepEqual(merged.files.map((file) => file.path), ["src/main/java/io/micronaut/Foo.java"], "base-branch changes are not part of the review");
+  assert.equal(merged.status, "no_new_changes", "merging the base branch in brings nothing new to review");
+
+  fixture.commit({ "src/main/java/io/micronaut/Bar.java": "class Bar {}\n" }, "after the merge");
+  const afterMerge = await prepareReviewContext(optionsFor(fixture));
+  assert.equal(afterMerge.mode, "incremental");
+  assert.match(afterMerge.note, /base branch was merged in/);
+  assert.deepEqual(afterMerge.files.map((file) => file.path), ["src/main/java/io/micronaut/Bar.java"], "neither the base branch's change nor reviewed code is reviewed again");
+});
+
+test("a pull request gets at most four reviews unless a maintainer asks for a fresh one", async () => {
+  const fixture = createOrigin();
+  const state = path.join(fixture.root, "state");
+  const mark = (head, extra = []) => markReviewed(parseArgs([
+    "--mark-reviewed", "--repo", "micronaut-projects/micronaut-core", "--pr", "7", "--head", head, "--state-dir", state, ...extra,
+  ]));
+  for (let index = 1; index <= 4; index += 1) {
+    const head = fixture.commit({ [`src/main/java/io/micronaut/F${index}.java`]: `class F${index} {}\n` }, `commit ${index}`);
+    assert.equal((await prepareReviewContext(optionsFor(fixture))).status, "ready");
+    assert.equal((await mark(head, ["--conclusion", index === 4 ? "failure" : "success"])).reviews, index);
+  }
+  fixture.commit({ "src/main/java/io/micronaut/F5.java": "class F5 {}\n" }, "commit 5");
+  const used = await prepareReviewContext(optionsFor(fixture));
+  assert.equal(used.status, "budget_used");
+  assert.equal(used.previousConclusion, "failure");
+  assert.equal((await prepareReviewContext(optionsFor(fixture, ["--full"]))).status, "ready", "a mention still gets a fresh review");
+  assert.throws(() => parseArgs(["--mark-reviewed", "--repo", "a/b", "--pr", "1", "--head", "a".repeat(40), "--conclusion", "maybe"]), /--conclusion/);
 });

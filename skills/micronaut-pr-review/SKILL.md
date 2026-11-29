@@ -21,7 +21,9 @@ It keeps a blobless mirror of the public repository on this host and prints one 
 
 - `status: "stale"`: the pull request has a newer commit than the wake named. Stop; the newer commit wakes you again.
 - `status: "already_reviewed"`: this commit was reviewed before. Stop.
-- `status: "ready"`: review `diffPath`. `mode` is `incremental` when the diff holds only the change since your last review of this pull request, `full` otherwise (`note` says why a fallback happened). `files` lists every changed file with its `area` (`main`, `tests`, `docs`, `build`, `ci`, `other`, `generated`); `generated` files (lock files, Gradle wrapper, verification metadata, generated sources) are listed but left out of the diff. `agentsMdPath`, when present, holds the repository's own `AGENTS.md` rules.
+- `status: "no_new_changes"`: the commits since your last review only merge the base branch in. Post no review; the check carries `previousConclusion` over (see the Reviewer's steps).
+- `status: "budget_used"`: the pull request already had its reviews (`reviews`). Post no review, so a long pull request does not loop; only a maintainer's mention starts another, with `--full`.
+- `status: "ready"`: review `diffPath`. `mode` is `incremental` when the diff holds only the change since your last review of this pull request, with any base branch merged in since left out, `full` otherwise (`note` says why). `files` lists every changed file with its `area` (`main`, `tests`, `docs`, `build`, `ci`, `other`, `generated`); `generated` files (lock files, Gradle wrapper, verification metadata, generated sources) are listed but left out of the diff. `agentsMdPath`, when present, holds the repository's own `AGENTS.md` rules.
 - `overBudget: true`: the diff is larger than one review can cover well. Do not review part of it. Complete the check as `neutral`, titled "Too large for an AI first pass", and post no review.
 
 Read only what the diff needs. Open a whole file from the mirror (the `mirror` field) only when a hunk cannot be judged without it:
@@ -33,7 +35,7 @@ git --git-dir <mirror> show <head>:<path>
 After publishing, record the reviewed commit so the next run reviews only what changed:
 
 ```bash
-node <skill-directory>/scripts/review-context.mjs --mark-reviewed --repo <owner/repo> --pr <number> --head <full head sha>
+node <skill-directory>/scripts/review-context.mjs --mark-reviewed --repo <owner/repo> --pr <number> --head <full head sha> --conclusion <the check's conclusion>
 ```
 
 ## What to look for
@@ -74,6 +76,7 @@ For example: `blocking · correctness · api: getValue() now returns null when t
 - No praise, no restating the diff, no speculative "consider" notes without a concrete reason.
 - A finding a maintainer already answered on an earlier thread is not raised again.
 - In an incremental review, raise earlier findings again only if the new commits did not address them.
+- Converge: a follow-up review blocks only on code the new commits changed, or on an earlier blocking finding they did not address. Something you notice in code you already reviewed and did not flag then is `non-blocking` at most; you had your chance on it, and a new blocker each round keeps a pull request in a loop.
 
 The review body is three lines at most: the tier, the counts (`2 blocking, 3 non-blocking`), and one sentence on the overall state. Use `REQUEST_CHANGES` when any finding is blocking, `COMMENT` otherwise. With no findings at all, post no review; the check summary says it is clean.
 

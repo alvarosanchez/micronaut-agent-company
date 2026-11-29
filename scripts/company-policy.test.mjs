@@ -271,3 +271,13 @@ test("the Steward turns every stalled item into an action with a named owner, on
   const tools = await read("skills/paperclip-plugin-tools/SKILL.md");
   assert.match(tools, /\| `requeue_for_agent` \| [^|]+ \| \| \| \| yes \|/);
 });
+
+test("the Reviewer converges instead of finding a new blocker on every push", async () => {
+  const skill = await read("skills/micronaut-pr-review/SKILL.md");
+  assert.match(skill, /a follow-up review blocks only on code the new commits changed, or on an earlier blocking finding they did not address/);
+  assert.match(skill, /`status: "no_new_changes"`/);
+  assert.match(skill, /`status: "budget_used"`/);
+  const reviewer = await read("agents/reviewer/AGENTS.md");
+  assert.match(reviewer, /On `no_new_changes` or `budget_used`, post no review/);
+  assert.match(reviewer, /--mark-reviewed --conclusion <the check's conclusion>/);
+});
