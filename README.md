@@ -17,8 +17,16 @@ Versions 1 to 3 ran a feature-delivery pipeline on synced Paperclip issues. Vers
 | Reviewer | `codex_local`, `cli` engine, `gpt-6.2-astra`, high effort | CI finished on an open, non-draft human pull request; a comment that mentions the App | One review with inline findings, the `AI first pass` check, a raised `risk-tier:` label |
 | QA Engineer | `codex_local`, `cli` engine, `gpt-6.2-sol`, medium effort | A `type:` label from the issue-type workflow on a maintainer's issue; `status: acknowledged` from a maintainer on an external issue; the reporter's reply on an issue awaiting feedback | One triage comment, `status:` and `closed:` labels, closing questions, duplicates and already-fixed reports, a failing reproduction test on `agent/repro-<issue>` |
 | Engineer | `codex_local`, `cli` engine, `gpt-6.2-sol`, high effort | `status: validated` on an issue; CI, reviews and comments on its own pull requests | Commits on `agent/fix-<issue>`, one pull request to the fix branch, replies to reviews |
+| Steward | `codex_local`, `cli` engine, `gpt-6.2-sol`, medium effort | The `weekly-steward-report` routine, Mondays 08:00 Europe/Madrid | Closes issues 30 days past a feedback request; a weekly report as the closing comment of its routine task |
 
-All run one at a time (`maxConcurrentRuns: 1`). A weekly Steward routine follows.
+All run one at a time (`maxConcurrentRuns: 1`).
+
+## What the Steward does
+
+- Closes, with one comment, issues whose feedback request went unanswered for 30 days (at most 20 a week); the reporter's later reply still wakes the QA Engineer.
+- Lists stalled handoffs (validated issues with no fix, acknowledged issues with no triage, issues waiting on a maintainer) and idle or failing agent pull requests, without commenting on them.
+- Removes duplicate or obsolete notes from the shared memory (at most 10 a week).
+- Writes one short report for the board, which `plugin-tool.mjs finish --summary-file` posts as the closing comment of the routine's weekly task.
 
 ## What the Engineer does
 

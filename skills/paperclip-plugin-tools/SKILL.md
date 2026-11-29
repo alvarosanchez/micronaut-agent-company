@@ -23,22 +23,22 @@ Exit codes: `0` success, `1` usage or environment error, `2` the gateway denied 
 
 Tools the agents of this company use, all with `repository` as `owner/repo`. Each agent's grant holds only its own column; a call to any other tool is denied.
 
-| Tool | Use | Reviewer | QA Engineer | Engineer |
-| --- | --- | --- | --- | --- |
-| `get_pull_request` | State, draft flag, head SHA, base branch, labels | yes | yes | yes |
-| `list_pull_request_files`, `get_pull_request_checks` | Changed files; check runs and their results | | | yes |
-| `list_pull_request_review_threads` | Earlier findings and maintainer answers | yes | | yes |
-| `reply_to_review_thread` | Answering a review thread on its own pull request | | | yes |
-| `create_check_run`, `update_check_run` | The `AI first pass` check on the head commit | yes | | |
-| `submit_pull_request_review` | One review, `COMMENT` or `REQUEST_CHANGES`, with inline comments; approving is refused | yes | | |
-| `add_pull_request_labels`, `remove_pull_request_labels` | Raising a `risk-tier:` label | yes | | |
-| `add_issue_comment` | A comment on a pull request or issue | yes | yes | yes |
-| `get_issue`, `list_issue_comments` | The issue, its author's association, labels, assignees and comments | yes | yes | yes |
-| `search_repository_items` | Duplicate candidates; pull requests that already fix an issue | | yes | yes |
-| `update_issue` | Adding or removing `status:` and `closed:` labels, closing with a native reason | | yes | |
-| `push_branch_files` | Commits on the agent's own `agent/repro-*` or `agent/fix-*` branch | | yes | yes |
-| `create_pull_request` | One pull request from `agent/fix-<issue>` | | | yes |
-| `run_in_sandbox`, `get_sandbox_run` | Gradle tasks for a pushed commit in the build sandbox | | yes | yes |
-| `recall_memories`, `remember_memory`, `forget_memory` | The company memory shared by all agents | yes | yes | yes |
+| Tool | Use | Reviewer | QA Engineer | Engineer | Steward |
+| --- | --- | --- | --- | --- | --- |
+| `get_pull_request` | State, draft flag, head SHA, base branch, labels | yes | yes | yes | yes |
+| `list_pull_request_files`, `get_pull_request_checks` | Changed files; check runs and their results | | | yes | yes |
+| `list_pull_request_review_threads` | Earlier findings and maintainer answers | yes | | yes | |
+| `reply_to_review_thread` | Answering a review thread on its own pull request | | | yes | |
+| `create_check_run`, `update_check_run` | The `AI first pass` check on the head commit | yes | | | |
+| `submit_pull_request_review` | One review, `COMMENT` or `REQUEST_CHANGES`, with inline comments; approving is refused | yes | | | |
+| `add_pull_request_labels`, `remove_pull_request_labels` | Raising a `risk-tier:` label | yes | | | |
+| `add_issue_comment` | A comment on a pull request or issue | yes | yes | yes | yes |
+| `get_issue`, `list_issue_comments` | The issue, its author's association, labels, assignees and comments | yes | yes | yes | yes |
+| `search_repository_items` | Duplicate candidates; pull requests that already fix an issue | | yes | yes | yes |
+| `update_issue` | Adding or removing `status:` and `closed:` labels, closing with a native reason | | yes | | yes |
+| `push_branch_files` | Commits on the agent's own `agent/repro-*` or `agent/fix-*` branch | | yes | yes | |
+| `create_pull_request` | One pull request from `agent/fix-<issue>` | | | yes | |
+| `run_in_sandbox`, `get_sandbox_run` | Gradle tasks for a pushed commit in the build sandbox | | yes | yes | |
+| `recall_memories`, `remember_memory`, `forget_memory` | The company memory shared by all agents | yes | yes | yes | yes |
 
 Pass `llmModel` with the model you run on to every tool that writes text to GitHub (`submit_pull_request_review`, `add_issue_comment`, `reply_to_review_thread`, `create_pull_request`, `update_issue` with a body), so the AI-authorship footer names it.

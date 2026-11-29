@@ -17,10 +17,12 @@ function frontmatter(markdown) {
 
 test("the package holds only the event-driven roster", async () => {
   const paperclip = YAML.parse(await read(".paperclip.yaml"));
-  assert.deepEqual(Object.keys(paperclip.agents), ["reviewer", "qa-engineer", "engineer"]);
-  assert.equal(paperclip.routines, undefined, "agents wake from GitHub events, not routines");
+  assert.deepEqual(Object.keys(paperclip.agents), ["reviewer", "qa-engineer", "engineer", "steward"]);
+  assert.deepEqual(Object.keys(paperclip.routines), ["weekly-steward-report"], "only the Steward's weekly report runs on a schedule; the rest wakes from GitHub events");
+  assert.deepEqual(paperclip.routines["weekly-steward-report"].triggers.map((trigger) => trigger.cronExpression), ["0 8 * * 1"]);
   assert.equal(paperclip.tasks, undefined, "no Paperclip issues back the work");
-  assert.deepEqual((await readdir(new URL("agents/", root))).sort(), ["engineer", "qa-engineer", "reviewer"]);
+  assert.deepEqual((await readdir(new URL("agents/", root))).sort(), ["engineer", "qa-engineer", "reviewer", "steward"]);
+  assert.deepEqual((await readdir(new URL("tasks/", root))).sort(), ["weekly-steward-report"]);
   // Paperclip's import turns every AGENTS.md in the package into an agent, so repository
   // instructions must not use that name.
   const stray = (await readdir(root, { recursive: true }))
@@ -28,7 +30,7 @@ test("the package holds only the event-driven roster", async () => {
     .filter((entry) => entry === "AGENTS.md" || entry.endsWith("/AGENTS.md"))
     .filter((entry) => !/^agents\/[^/]+\/AGENTS\.md$/.test(entry));
   assert.deepEqual(stray, [], "only agents/<slug>/AGENTS.md may be named AGENTS.md");
-  for (const directory of ["projects", "tasks", "teams"]) {
+  for (const directory of ["projects", "teams"]) {
     await assert.rejects(readdir(new URL(`${directory}/`, root)), { code: "ENOENT" }, `${directory}/ belongs to the 3.x issue pipeline`);
   }
 });
@@ -48,7 +50,7 @@ test("the Reviewer runs on Codex at high effort and names its model on GitHub", 
 test("the Reviewer's skills are the review skill and the plugin tool client", async () => {
   const { data } = frontmatter(await read("agents/reviewer/AGENTS.md"));
   assert.deepEqual(data.skills, ["micronaut-pr-review", "paperclip-plugin-tools"]);
-  assert.deepEqual((await readdir(new URL("skills/", root))).sort(), ["micronaut-agent-branch", "micronaut-bugfix", "micronaut-issue-triage", "micronaut-pr-review", "paperclip-plugin-tools"]);
+  assert.deepEqual((await readdir(new URL("skills/", root))).sort(), ["micronaut-agent-branch", "micronaut-bugfix", "micronaut-issue-triage", "micronaut-pr-review", "micronaut-steward", "paperclip-plugin-tools"]);
 });
 
 test("the Reviewer never approves, merges or resolves threads", async () => {
@@ -177,4 +179,19 @@ test("every route in the README targets a declared event and the Engineer's foll
   for (const route of routes.filter((entry) => entry.agentId === "<reviewer agent id>" && entry.event !== "ci_completed")) {
     assert.deepEqual(route.excludedAuthors, ["cliponaut[bot]"], `${route.id} leaves the Engineer's pull requests to the Engineer`);
   }
+});
+
+test("the Steward closes only abandoned feedback requests and reports to its weekly task", async () => {
+  const { data, body } = frontmatter(await read("agents/steward/AGENTS.md"));
+  assert.deepEqual(data.skills, ["micronaut-steward", "paperclip-plugin-tools"]);
+  assert.match(body, /The only GitHub changes you make are closing issues that waited 30 days on `status: awaiting feedback`/);
+  assert.match(body, /At most 20 closures a week/);
+  assert.match(body, /Do not create, comment on or reassign Paperclip issues, and do not wake other agents/);
+  assert.match(body, /Every run ends with `plugin-tool\.mjs finish --summary-file <report>`/);
+  const task = frontmatter(await read("tasks/weekly-steward-report/TASK.md"));
+  assert.equal(task.data.assignee, "steward");
+  assert.equal(task.data.recurring, true);
+  const skill = await read("skills/micronaut-steward/SKILL.md");
+  assert.match(skill, /Do not comment on them/);
+  assert.match(skill, /never guess/);
 });
