@@ -68,6 +68,7 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
    ```
 
 5. Give the Reviewer a tool-access grant for the plugin tools listed in `skills/paperclip-plugin-tools/SKILL.md`.
+6. Run `git init -q` in the Reviewer's agent home (`<instance>/workspaces/<reviewer agent id>`) as the Paperclip user. Otherwise Codex's sandbox leaves an empty `.git` placeholder there, and Paperclip refuses to start later runs in that folder (`workspace_git_source_unproven`), such as its follow-up runs and the plugin's retries.
 
 ## Updating
 
