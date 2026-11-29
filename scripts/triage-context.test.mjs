@@ -7,6 +7,8 @@ import test from "node:test";
 
 import {
   extractLinks,
+  parseCommitLog,
+  parseGradleProjects,
   missingForBug,
   parseBranches,
   parseIssueForm,
@@ -107,7 +109,10 @@ test("the context flags security words and reads a real mirror", async () => {
   sh(work, "tag", "v4.7.2");
   sh(work, "checkout", "--quiet", "-b", "4.7.x");
   writeFileSync(path.join(work, "gradle.properties"), "projectVersion=4.7.3-SNAPSHOT\n");
-  sh(work, "commit", "--quiet", "-am", "patch line");
+  writeFileSync(path.join(work, "settings.gradle.kts"), 'include("serde-api")\nuseStandardizedProjectNames.set(true)\n');
+  sh(work, "add", ".");
+  sh(work, "commit", "--quiet", "-m", "patch line");
+  sh(work, "commit", "--quiet", "--allow-empty", "-m", "Fix nested sealed discriminator");
   sh(work, "checkout", "--quiet", "4.8.x");
   const origin = path.join(root, "origin.git");
   sh(root, "clone", "--quiet", "--bare", work, origin);
@@ -130,4 +135,19 @@ test("the context flags security words and reads a real mirror", async () => {
   assert.equal(context.fixBranch, "4.7.x");
   assert.equal(context.reportedVsLatest, "latest");
   assert.deepEqual(context.links, ["https://github.com/reporter/sample"]);
+  assert.deepEqual(context.gradleProjects, [{ dir: "serde-api", path: ":micronaut-serde-api" }]);
+  assert.deepEqual(context.unreleasedCommits.map((commit) => commit.subject), ["Fix nested sealed discriminator", "patch line"]);
+});
+
+test("Gradle project paths follow Micronaut's standardized names", () => {
+  const kts = 'include("serde-api")\ninclude("doc-examples:example-kotlin")\nconfigure<X> {\n    useStandardizedProjectNames.set(true)\n}\n';
+  assert.deepEqual(parseGradleProjects(kts), [
+    { dir: "serde-api", path: ":micronaut-serde-api" },
+    { dir: "doc-examples/example-kotlin", path: ":micronaut-doc-examples:micronaut-example-kotlin" },
+  ]);
+  assert.deepEqual(parseGradleProjects("include 'core', ':tests:tck'\n"), [
+    { dir: "core", path: ":core" },
+    { dir: "tests/tck", path: ":tests:tck" },
+  ]);
+  assert.deepEqual(parseCommitLog("abc1234\tFix it\n"), [{ sha: "abc1234", subject: "Fix it" }]);
 });
