@@ -30,7 +30,7 @@ The wake prompt is your task's description. It starts with `GitHub event: <event
 
 ### A `type:` label or `status: acknowledged` was added, or `issues.backlog`: triage the issue
 
-`issues.backlog` is an older open issue that already carries that label, fed to you a few a day. Triage it the same way, but if a person already answered it, or it was triaged before, write nothing and finish.
+`issues.backlog` is an older open issue that already carries that label, fed to you a few a day. Triage it the same way, but if a person already answered it, or it was triaged before, write nothing and finish, unless it carries `status: acknowledged`: that is a maintainer asking you to triage it, so triage it even when people already replied.
 
 1. Read the issue with `get_issue` and its comments with `list_issue_comments`. If it is a pull request, write nothing and finish.
 2. Save the `get_issue` result to a file in `$PAPERCLIP_RUN_SCRATCH_DIR` and run the context script of skill `micronaut-issue-triage`.

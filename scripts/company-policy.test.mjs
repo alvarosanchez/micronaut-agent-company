@@ -142,6 +142,13 @@ test("only an assignee means a person is on an issue; labels never stop triage",
   assert.match(body, /`status: acknowledged` is the maintainer's handoff to you\. Only an assignee means a person is already on an issue; labels never do/);
 });
 
+test("the backlog skip for answered issues never applies to an acknowledged issue", async () => {
+  const { body } = frontmatter(await read("agents/qa-engineer/AGENTS.md"));
+  const backlog = body.split("\n").find((line) => line.startsWith("`issues.backlog`"));
+  assert.match(backlog, /if a person already answered it, or it was triaged before, write nothing and finish, unless it carries `status: acknowledged`/);
+  assert.match(backlog, /triage it even when people already replied/);
+});
+
 test("the Engineer marks the issues it takes with status: in progress and clears it when it gives up", async () => {
   const skill = await read("skills/micronaut-bugfix/SKILL.md");
   assert.match(skill, /Take the issue: add `status: in progress` with `update_issue`/);
