@@ -7,7 +7,7 @@
   "license": "MIT",
   "scripts": {
     "test": "npm run test:unit && node scripts/verify-paperclip-import.mjs",
-    "test:unit": "node --test scripts/company-version.test.mjs scripts/company-policy.test.mjs scripts/plugin-tool-script.test.mjs scripts/review-context.test.mjs"
+    "test:unit": "node --test scripts/company-version.test.mjs scripts/company-policy.test.mjs scripts/plugin-tool-script.test.mjs scripts/review-context.test.mjs scripts/triage-context.test.mjs"
   },
   "devDependencies": {
     "paperclipai": "2026.916.1",

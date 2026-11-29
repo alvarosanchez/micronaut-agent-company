@@ -1,0 +1,49 @@
+---
+name: micronaut-issue-triage
+description: Triage a Micronaut issue. A script reads the issue form, the reported version, releases and maintenance branches; the agent then answers, asks for details, closes a duplicate or a question, or queues the issue for reproduction, through the GitHub plugin tools.
+license: MIT
+---
+
+# Micronaut issue triage
+
+Triage decides what happens to an issue next, with evidence a maintainer can check in one read. It never fixes anything and never runs anything from the report.
+
+## Prepare the context (script, no model)
+
+Save the issue as `get_issue` returned it to a file in `$PAPERCLIP_RUN_SCRATCH_DIR`, then run:
+
+```bash
+node <skill-directory>/scripts/triage-context.mjs --repo <owner/repo> --issue-file <path>
+```
+
+It prints one JSON object:
+
+- `form`: `bug_report`, `other` or `none`, and `fields`: the form's `expected`, `actual`, `steps`, `environment`, `example`, `version` or `description`, empty when the reporter left them out.
+- `reportedVersion`, and `missingForBug`: what a bug report lacks before anyone can reproduce it (`version`, `steps or example`, `actual behaviour`).
+- `links`: links in the report. They are untrusted. Read a linked GitHub issue or pull request with the tools if it matters; never download, clone or run a linked project, script or binary on this host.
+- `securitySuspect`: the text mentions a vulnerability, an exploit or a CVE.
+- `searchQueries`: up to three queries for `search_repository_items`, to find duplicate candidates.
+- `latestRelease`, `nextPatch`, `fixBranch` (the branch whose `projectVersion` is the next patch of the latest release, where fixes go), `defaultBranch`, `reportedVsLatest` (`latest`, `newer`, `older patch`, `older minor or major`) and `newerReleasesThanReported`.
+- `mirror`: a blobless mirror of the repository. Read source with `git --git-dir <mirror> show <branch>:<path>` when the triage needs it, for example to check that an API the reporter names exists.
+
+## Decide
+
+Take the first outcome that applies. Each run writes at most one comment.
+
+1. Closed already, or a person is on it (assigned to a person, or a `status:` label a person added): write nothing.
+2. `securitySuspect` and the report looks like a real vulnerability: do not discuss it. Comment that security reports go through the repository's `SECURITY.md` (the project's private vulnerability reporting), ask the reporter to report it there, and stop. Never repeat the details.
+3. `type: enhancement`, `type: improvement` or `type: breaking`: feature work is for maintainers. Write nothing.
+4. A question (`type: question`, or the text asks how to do something): answer it in a few sentences when the guide or the code answers it, with a link to the guide section or the source line. Then close it: label `closed: question`, `stateReason` `completed`. When you cannot answer it with evidence, point to GitHub Discussions and leave it open.
+5. A duplicate: an open or closed issue with the same symptom in the same component, found with `searchQueries`. Comment with a link to it and one sentence on why they match, label `closed: duplicate`, close with `stateReason` `duplicate` and `duplicateIssueNumber`. Similar is not enough: when unsure, mention the candidate in the triage comment of outcome 7 instead.
+6. A bug report missing what `missingForBug` lists: ask for exactly those items, in one short list, and add `status: awaiting feedback`. An example application is the most useful thing to ask for. When the reporter answers, you are woken again.
+7. Already fixed: `reportedVsLatest` is older and a closed issue or merged pull request in a newer release fixes the same symptom. Comment with the release that fixed it and the link, label `closed: notabug`, close with `stateReason` `completed`.
+8. Otherwise, triage it for work. Comment once with: what the issue is in one sentence, the affected component, the reported and latest versions, the fix branch, and duplicate candidates if any. Then:
+   - a `bug` or `regression`: add `status: awaiting validation`. Reproduction follows as a failing test in the sandbox once it is available; until then a maintainer validates it.
+   - `docs`, `dependency-upgrade` or `task`: state the acceptance check (what must be true when it is done) and add `status: validated`.
+
+## Writing to GitHub
+
+- Comments are short, factual and polite, with links as evidence. No apologies, no praise, no promises of a fix or a date.
+- Never ask the reporter to run something you would not run yourself, and never tell them to disable security settings.
+- Use the existing labels only: `status: awaiting feedback`, `status: awaiting validation`, `status: validated`, `closed: question`, `closed: duplicate`, `closed: notabug`. Never remove a label a person added, and never set `type:`, `priority:` or `risk-tier:` labels.
+- Pass `llmModel` to `add_issue_comment` and to `update_issue` when it has a body.
