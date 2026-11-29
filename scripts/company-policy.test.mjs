@@ -39,6 +39,8 @@ test("the Reviewer runs on Codex at high effort and names its model on GitHub", 
   assert.equal(adapter.type, "codex_local");
   assert.equal(adapter.config.model, "gpt-6.2-astra");
   assert.equal(adapter.config.modelReasoningEffort, "high");
+  assert.equal(adapter.config.engine, "cli");
+  assert.equal(adapter.config.dangerouslyBypassApprovalsAndSandbox, false);
   const { body } = frontmatter(await read("agents/reviewer/AGENTS.md"));
   assert.match(body, /You run on `gpt-6.2-astra`; pass that as `llmModel`/);
 });
