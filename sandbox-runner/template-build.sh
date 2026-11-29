@@ -1,0 +1,42 @@
+#!/bin/bash
+# Builds the micronaut-repro sbx template: JDK 25 (Temurin) + Gradle cache warmed by
+# micronaut-serialization's compileTestJava. Run as the runner user; logs to $HOME/template-build.log.
+LOG=$HOME/template-build.log
+: > "$LOG"
+log() { echo "$@" >> "$LOG"; }
+
+t0=$(date +%s)
+sbx --no-input create --name tmpl-build --cpus 8 --memory 16g --skills off --no-progress shell >> "$LOG" 2>&1 || { log CREATE_FAILED; exit 1; }
+# The JDK download and the warm-up clone are allowed for this build sandbox only.
+sbx policy allow network --sandbox tmpl-build "api.adoptium.net:443,objects.githubusercontent.com:443,release-assets.githubusercontent.com:443,github.com:443,codeload.github.com:443" >> "$LOG" 2>&1
+
+sbx exec tmpl-build sh -c '
+set -e
+sudo mkdir -p /opt/jdk
+curl -fsSL https://api.adoptium.net/v3/binary/latest/25/ga/linux/x64/jdk/hotspot/normal/eclipse | sudo tar xz -C /opt/jdk --strip-components=1
+/opt/jdk/bin/java -version 2>&1 | grep -v JAVA_TOOL | head -1
+echo "export JAVA_HOME=/opt/jdk; export PATH=/opt/jdk/bin:\$PATH" >> ~/.profile
+' >> "$LOG" 2>&1 || { log JDK_FAILED; exit 2; }
+t1=$(date +%s)
+
+sbx exec tmpl-build sh -c '
+cd ~ && git clone -q --depth 1 https://github.com/micronaut-projects/micronaut-serialization.git
+cd micronaut-serialization
+JAVA_HOME=/opt/jdk PATH=/opt/jdk/bin:$PATH ./gradlew --console=plain -Dscan=false compileTestJava
+' >> "$LOG" 2>&1
+log "WARM_EXIT=$?"
+t2=$(date +%s)
+
+sbx exec tmpl-build sh -c '
+cd ~/micronaut-serialization && JAVA_HOME=/opt/jdk ./gradlew --stop >/dev/null 2>&1
+cd ~ && rm -rf micronaut-serialization
+du -sh ~/.gradle /opt/jdk
+' >> "$LOG" 2>&1
+sbx stop tmpl-build >> "$LOG" 2>&1
+sbx template save tmpl-build micronaut-repro:jdk25 >> "$LOG" 2>&1
+log "SAVE_EXIT=$?"
+t3=$(date +%s)
+log "TIMES create+jdk=$((t1-t0))s warm=$((t2-t1))s save=$((t3-t2))s"
+sbx rm -f tmpl-build >> "$LOG" 2>&1
+sbx template ls >> "$LOG" 2>&1
+log BUILD_DONE
