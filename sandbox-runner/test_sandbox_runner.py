@@ -55,6 +55,17 @@ class T(unittest.TestCase):
             l=tarfile.TarInfo("./evil.xml"); l.type=tarfile.SYMTYPE; l.linkname="/etc/passwd"; t.addfile(l)
         self.assertEqual(sr.parse_test_results(buf.getvalue()),[{"test":"a.B.bad","message":"boom"},{"test":"a.C.e","message":"oops"}])
         self.assertEqual(sr.parse_test_results(b"garbage"),[])
+    def test_wrapper_properties(self):
+        good = "distributionUrl=https\\://services.gradle.org/distributions/gradle-9.7.1-bin.zip\ndistributionSha256Sum=" + "A" * 64
+        self.assertEqual(sr.parse_wrapper_properties(good),
+                         ("https://services.gradle.org/distributions/gradle-9.7.1-bin.zip", "gradle-9.7.1-bin.zip", "a" * 64))
+        self.assertEqual(sr.parse_wrapper_properties("distributionUrl=https\\://services.gradle.org/distributions/gradle-8.14-all.zip")[2], None)
+        for bad in ("distributionUrl=https\\://evil.example/distributions/gradle-9.7.1-bin.zip",
+                    "distributionUrl=https\\://services.gradle.org/distributions/../x/gradle-9-bin.zip",
+                    "distributionUrl=http\\://services.gradle.org/distributions/gradle-9.7.1-bin.zip",
+                    "distributionUrl=https\\://services.gradle.org/distributions/gradle-9.7.1-bin.zip\ndistributionSha256Sum=nope",
+                    "# nothing"):
+            self.assertIsNone(sr.parse_wrapper_properties(bad), bad)
     def test_args(self):
         self.assertEqual(sr.gradle_args(["test"],["A","B"]),["test","--tests","A","--tests","B","--no-daemon","--console=plain"])
 if __name__ == "__main__":
