@@ -178,6 +178,14 @@ test("a wrong Gradle task or project path is the QA Engineer's own mistake to fi
   assert.match(skill, /Take project paths from the root `settings\.gradle` or `settings\.gradle\.kts`/);
 });
 
+test("a bug that does not reproduce always gets a named next owner", async () => {
+  const triage = await read("skills/micronaut-issue-triage/SKILL.md");
+  assert.match(triage, /the issue still needs a next owner, never just a label/);
+  assert.match(triage, /ask that one question, and add `status: awaiting feedback`/);
+  assert.match(triage, /add `status: awaiting validation` and @-mention the maintainer who owns the decision/);
+  assert.doesNotMatch(triage, /so a maintainer decides/);
+});
+
 test("the QA Engineer reproduces only in the sandbox, on its own repro branch", async () => {
   const { body } = frontmatter(await read("agents/qa-engineer/AGENTS.md"));
   assert.match(body, /Reproduction runs only in the build sandbox, from a test you write yourself and push to your own `agent\/repro-<issue>` branch; never push anything else/);
