@@ -57,7 +57,7 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
 
 2. In the plugin's settings for the company, choose **GitHub App** access and enter the Cliponaut App's ID and private key.
 3. Under **GitHub events**, generate the webhook secret, then set the App's webhook URL to `https://<paperclip host>/api/plugins/paperclip-github-plugin/webhooks/github` with that secret, and subscribe the App to *Pull request*, *Issue comment*, *Pull request review comment*, *Check suite* and *Workflow run* events.
-4. Add the routes, with each agent's id (the QA routes need plugin 0.22 or newer, the Engineer's 0.23):
+4. Add the routes, with each agent's id (the QA routes need plugin 0.22 or newer, the Engineer's 0.24):
 
    ```json
    [
@@ -143,7 +143,7 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
    The Reviewer's comment routes leave the Engineer's pull requests to the Engineer. A review with inline comments, or a reply in a review thread, arrives as one `pull_request_review` event, so the Engineer needs no route for single review comments. The QA and Engineer routes start on the pilot repository; widen `repositories` to `micronaut-projects/*` once the pilot holds. Subscribe the App to *Issues* and *Pull request review* events too.
 
 5. Give each agent a tool-access grant for the plugin tools listed for it in `skills/paperclip-plugin-tools/SKILL.md`, and nothing else.
-6. Configure the build sandbox runner in the plugin config (`sandboxRunnerUrls` and `sandboxRunnerTokenRefs`, plugin 0.23 or newer).
+6. Configure the build sandbox runner in the plugin config (`sandboxRunnerUrls` and `sandboxRunnerTokenRefs`, plugin 0.24 or newer).
 7. Run `git init -q` in each agent's home (`<instance>/workspaces/<agent id>`) as the Paperclip user. Otherwise Codex's sandbox leaves an empty `.git` placeholder there, and Paperclip refuses to start later runs in that folder (`workspace_git_source_unproven`), such as its follow-up runs and the plugin's retries.
 
 ## Updating
