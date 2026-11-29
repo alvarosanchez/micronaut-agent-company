@@ -12,6 +12,9 @@ function usage() {
   return `Usage:
   plugin-tool.mjs list
   plugin-tool.mjs call <pluginId:tool> [--params '<json object>' | --params-file <path>]
+  plugin-tool.mjs finish
+
+finish sets the run's wake issue (PAPERCLIP_TASK_ID) to done. A run with no task has nothing to close.
 
 Environment: PAPERCLIP_API_URL, PAPERCLIP_API_KEY, PAPERCLIP_AGENT_ID, PAPERCLIP_RUN_ID and
 PAPERCLIP_COMPANY_ID. PAPERCLIP_PROJECT_ID is sent when set; runs woken by GitHub events have none.
@@ -37,11 +40,12 @@ function config() {
   return { origin: new URL(configured.origin), apiKey: required(process.env.PAPERCLIP_API_KEY, "PAPERCLIP_API_KEY") };
 }
 
-async function request(client, pathname, { method = "GET", body } = {}) {
+async function request(client, pathname, { method = "GET", body, runId } = {}) {
   const target = new URL(pathname.replace(/^\//, ""), `${client.origin.href.replace(/\/$/, "")}/`);
   if (target.origin !== client.origin.origin) throw new Error("Refusing to send Paperclip credentials across origins.");
   const headers = { Authorization: `Bearer ${client.apiKey}`, Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (runId) headers["X-Paperclip-Run-Id"] = runId;
   if (process.env.PLUGIN_TOOL_TEST_EMPTY === "1") headers["x-test-empty"] = "1";
   const response = await fetch(target, { method, redirect: "error", headers, body: body === undefined ? undefined : JSON.stringify(body) });
   const text = await response.text();
@@ -56,6 +60,10 @@ function parseArgs(argv) {
   const command = argv.shift();
   if (!command || command === "--help" || command === "-h") return { command: "help" };
   if (command === "list") {
+    if (argv.length) throw new Error(`Unexpected argument: ${argv[0]}`);
+    return { command };
+  }
+  if (command === "finish") {
     if (argv.length) throw new Error(`Unexpected argument: ${argv[0]}`);
     return { command };
   }
@@ -100,6 +108,17 @@ async function main() {
     const tools = Array.isArray(response.payload) ? response.payload : response.payload?.tools ?? response.payload?.items ?? [];
     process.stdout.write(`${JSON.stringify({ count: tools.length, tools: tools.map((t) => ({ name: t.name ?? t.toolName ?? t.id, description: t.description ?? null, parametersSchema: t.parametersSchema ?? t.inputSchema ?? null })) }, null, 2)}\n`);
     return tools.length === 0 ? 2 : 0;
+  }
+  if (parsed.command === "finish") {
+    // A wake from the GitHub plugin runs on a hidden wake issue. Leaving it open makes Paperclip
+    // start a follow-up run at once, so the run closes it as its last step.
+    const taskId = process.env.PAPERCLIP_TASK_ID;
+    if (!taskId) { process.stdout.write(`${JSON.stringify({ finished: false, reason: "no task" })}\n`); return 0; }
+    if (!/^[A-Za-z0-9-]{1,64}$/.test(taskId)) throw new Error("PAPERCLIP_TASK_ID is not an issue id.");
+    const runId = required(process.env.PAPERCLIP_RUN_ID, "PAPERCLIP_RUN_ID");
+    const response = await request(client, `/api/issues/${taskId}`, { method: "PATCH", body: { status: "done" }, runId });
+    process.stdout.write(`${JSON.stringify({ finished: response.ok, issueId: taskId, httpStatus: response.status, ...(response.ok ? {} : { error: response.payload?.error ?? null }) })}\n`);
+    return response.ok ? 0 : 2;
   }
   const context = runContext();
   const response = await request(client, "/api/plugins/tools/execute", { method: "POST", body: { tool: parsed.tool, parameters: parsed.params, runContext: context } });

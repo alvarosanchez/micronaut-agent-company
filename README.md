@@ -5,7 +5,7 @@ An importable [Paperclip](https://paperclip.ing) company that gives every human 
 Version 4 is event-driven. GitHub is the system of record and Paperclip only runs agents:
 
 1. The Cliponaut GitHub App sends its webhooks to the [paperclip-github-plugin](https://github.com/alvarosanchez/paperclip-github-plugin).
-2. The plugin verifies each delivery, matches it against the company's event routes, waits until CI has finished on the pull request's head commit, and wakes the agent once per commit with a short prompt naming the event. No Paperclip issue is created.
+2. The plugin verifies each delivery, matches it against the company's event routes, waits until CI has finished on the pull request's head commit, and wakes the agent once per commit with a short prompt naming the event. The wake runs on a hidden Paperclip operation issue (plugin 0.21 or newer), which the agent closes as its last step.
 3. The agent prepares the diff with a script, reviews it, and publishes the result on GitHub through the plugin's tools, acting as the App.
 
 Versions 1 to 3 ran a feature-delivery pipeline on synced Paperclip issues. Version 4 replaces it.
