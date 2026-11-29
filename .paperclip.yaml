@@ -21,4 +21,4 @@ agents:
         graceSec: 20
     runtime:
       heartbeat:
-        maxConcurrentRuns: 2
+        maxConcurrentRuns: 1
