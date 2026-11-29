@@ -267,6 +267,9 @@ test("every route in the README targets a declared event and the Engineer's foll
   for (const route of engineer.slice(1)) {
     assert.equal(route.ownPullRequestsOnly, true, route.id);
   }
+  for (const route of routes) {
+    assert.equal(route.skipPrivateRepositories, true, `${route.id} skips private repositories`);
+  }
   for (const route of routes.filter((entry) => entry.agentId === "<reviewer agent id>")) {
     const expected = route.event === "ci_completed" || route.event === "ci_approval_requested"
       ? ["micronaut-build"]
