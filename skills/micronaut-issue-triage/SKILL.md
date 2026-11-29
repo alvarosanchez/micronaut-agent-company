@@ -38,12 +38,23 @@ Take the first outcome that applies. Each run writes at most one comment.
 6. A bug report missing what `missingForBug` lists: ask for exactly those items, in one short list, and add `status: awaiting feedback`. An example application is the most useful thing to ask for. When the reporter answers, you are woken again.
 7. Already fixed: `reportedVsLatest` is older and a closed issue or merged pull request in a newer release fixes the same symptom. Comment with the release that fixed it and the link, label `closed: notabug`, close with `stateReason` `completed`.
 8. Otherwise, triage it for work. Comment once with: what the issue is in one sentence, the affected component, the reported and latest versions, the fix branch, and duplicate candidates if any. Then:
-   - a `bug` or `regression`: add `status: awaiting validation`. Reproduction follows as a failing test in the sandbox once it is available; until then a maintainer validates it.
+   - a `bug` or `regression`: reproduce it (below). When the test fails the way the report says, add `status: validated` and name the branch and test in the comment; that hands the issue to the Engineer. When it passes, or you cannot write a test from the report, add `status: awaiting validation` and say what you tried, so a maintainer decides.
    - `docs`, `dependency-upgrade` or `task`: state the acceptance check (what must be true when it is done) and add `status: validated`.
+
+## Reproduce a bug
+
+A reproduction is one new test, in the module that owns the component and in the style of the tests next to it (Spock or JUnit), that fails on the fix branch for the reason the report gives. Write it from the report's description and snippets; never copy a reporter's build, project or script, and never run anything from the report.
+
+1. Check out `agent/repro-<issue>` from `fixBranch` (skill `micronaut-agent-branch`).
+2. Add the test, named after the behaviour (for example `RecordCompactConstructorSpec`), with a comment linking the issue. Change nothing else.
+3. Push it and run that test class alone with `run_in_sandbox`.
+4. `failed`, and `failedTests` shows the reported symptom (the exception or the wrong value): reproduced. `passed`: not reproduced on the fix branch, which may mean it is already fixed there (see outcome 7) or the report lacks a detail. A compile error in your test is your mistake: fix it, at most twice. `error` or `timeout`: the sandbox failed; treat it as not reproduced and say so.
+
+The triage comment then gives the branch link (`https://github.com/<repo>/tree/agent/repro-<issue>`), the test class, and the failure message from the sandbox in one line.
 
 ## Writing to GitHub
 
 - Comments are short, factual and polite, with links as evidence. No apologies, no praise, no promises of a fix or a date.
 - Never ask the reporter to run something you would not run yourself, and never tell them to disable security settings.
-- Use the existing labels only: `status: awaiting feedback`, `status: awaiting validation`, `status: validated`, `closed: question`, `closed: duplicate`, `closed: notabug`. Never remove a label a person added, and never set `type:`, `priority:` or `risk-tier:` labels.
+- Use the existing labels only: `status: awaiting feedback`, `status: awaiting validation`, `status: validated` (only after a reproduction failed as reported, or for `docs`, `dependency-upgrade` and `task`), `closed: question`, `closed: duplicate`, `closed: notabug`. Never remove a label a person added, and never set `type:`, `priority:` or `risk-tier:` labels.
 - Pass `llmModel` to `add_issue_comment` and to `update_issue` when it has a body.

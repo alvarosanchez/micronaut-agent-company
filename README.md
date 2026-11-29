@@ -15,14 +15,22 @@ Versions 1 to 3 ran a feature-delivery pipeline on synced Paperclip issues. Vers
 | Agent | Adapter | Wakes for | Writes to GitHub |
 | --- | --- | --- | --- |
 | Reviewer | `codex_local`, `cli` engine, `gpt-6.2-astra`, high effort | CI finished on an open, non-draft human pull request; a comment that mentions the App | One review with inline findings, the `AI first pass` check, a raised `risk-tier:` label |
-| QA Engineer | `codex_local`, `cli` engine, `gpt-6.2-sol`, medium effort | A `type:` label from the issue-type workflow on a maintainer's issue; `status: acknowledged` from a maintainer on an external issue; the reporter's reply on an issue awaiting feedback | One triage comment, `status:` and `closed:` labels, closing questions, duplicates and already-fixed reports |
+| QA Engineer | `codex_local`, `cli` engine, `gpt-6.2-sol`, medium effort | A `type:` label from the issue-type workflow on a maintainer's issue; `status: acknowledged` from a maintainer on an external issue; the reporter's reply on an issue awaiting feedback | One triage comment, `status:` and `closed:` labels, closing questions, duplicates and already-fixed reports, a failing reproduction test on `agent/repro-<issue>` |
+| Engineer | `codex_local`, `cli` engine, `gpt-6.2-sol`, high effort | `status: validated` on an issue; CI, reviews and comments on its own pull requests | Commits on `agent/fix-<issue>`, one pull request to the fix branch, replies to reviews |
 
-Both run one at a time (`maxConcurrentRuns: 1`). Reproduction in a build sandbox, the Engineer and a weekly Steward routine follow.
+All run one at a time (`maxConcurrentRuns: 1`). A weekly Steward routine follows.
+
+## What the Engineer does
+
+- Checks out `agent/fix-<issue>` from the fix branch with `skills/micronaut-agent-branch/scripts/agent-branch.mjs` (a blobless clone; no token on the host), brings in the QA Engineer's reproduction test, and makes the smallest fix in the module that owns the bug.
+- Pushes through the plugin's `push_branch_files` and tests in the build sandbox (`run_in_sandbox`): the reproduction test, then the module's tests. Never builds or runs repository code on the host.
+- Opens one pull request with `create_pull_request`, in the repository's template with the review declaration filled in, and comments the link on the issue.
+- Follows up only on pull requests the App opened: fixes CI and Sonar failures its change caused, answers reviews, never resolves threads, and hands over to a maintainer after five follow-up pushes.
 
 ## What the QA Engineer does
 
 - Runs `skills/micronaut-issue-triage/scripts/triage-context.mjs`, which reads the issue form, the reported version, what a bug report is missing, links (never run), security words, duplicate search queries, and the repository's latest release and fix branch from a blobless mirror. No model tokens are spent on this.
-- Takes one outcome per run: points a security report to `SECURITY.md`; answers and closes a question; closes a clear duplicate or an already-fixed report with the link; asks for missing details and labels `status: awaiting feedback`; or comments a triage summary and labels a bug `status: awaiting validation` and other work `status: validated`. Feature requests are left to maintainers.
+- Takes one outcome per run: points a security report to `SECURITY.md`; answers and closes a question; closes a clear duplicate or an already-fixed report with the link; asks for missing details and labels `status: awaiting feedback`; or reproduces a bug with one failing test on `agent/repro-<issue>` in the build sandbox and labels it `status: validated` (or `status: awaiting validation` when it does not reproduce), and labels other work `status: validated`. Feature requests are left to maintainers.
 - Never runs anything from a report on the host, never sets `type:` or `priority:` labels, and never touches pull requests.
 
 ## What the Reviewer does
@@ -49,7 +57,7 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
 
 2. In the plugin's settings for the company, choose **GitHub App** access and enter the Cliponaut App's ID and private key.
 3. Under **GitHub events**, generate the webhook secret, then set the App's webhook URL to `https://<paperclip host>/api/plugins/paperclip-github-plugin/webhooks/github` with that secret, and subscribe the App to *Pull request*, *Issue comment*, *Pull request review comment*, *Check suite* and *Workflow run* events.
-4. Add the routes, with the Reviewer's and the QA Engineer's agent ids (the QA routes need plugin 0.22 or newer):
+4. Add the routes, with each agent's id (the QA routes need plugin 0.22 or newer, the Engineer's 0.23):
 
    ```json
    [
@@ -63,13 +71,15 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
        "id": "ask-reviewer",
        "event": "issue_comment",
        "agentId": "<reviewer agent id>",
-       "repositories": ["micronaut-projects/*"]
+       "repositories": ["micronaut-projects/*"],
+       "excludedAuthors": ["cliponaut[bot]"]
      },
      {
        "id": "ask-reviewer-inline",
        "event": "pull_request_review_comment",
        "agentId": "<reviewer agent id>",
-       "repositories": ["micronaut-projects/*"]
+       "repositories": ["micronaut-projects/*"],
+       "excludedAuthors": ["cliponaut[bot]"]
      },
      {
        "id": "triage-maintainer-issue",
@@ -95,14 +105,46 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
        "requireMention": false,
        "requiredLabels": ["status: awaiting feedback"],
        "maxWakesPerExternalAuthorPerDay": 5
+     },
+     {
+       "id": "fix-validated-issue",
+       "event": "issues",
+       "agentId": "<engineer agent id>",
+       "repositories": ["micronaut-projects/micronaut-serialization"],
+       "handoffLabels": ["status: validated"]
+     },
+     {
+       "id": "fix-ci",
+       "event": "ci_completed",
+       "agentId": "<engineer agent id>",
+       "repositories": ["micronaut-projects/micronaut-serialization"],
+       "ownPullRequestsOnly": true
+     },
+     {
+       "id": "fix-review",
+       "event": "pull_request_review",
+       "agentId": "<engineer agent id>",
+       "repositories": ["micronaut-projects/micronaut-serialization"],
+       "ownPullRequestsOnly": true,
+       "requireMention": false
+     },
+     {
+       "id": "fix-comment",
+       "event": "issue_comment",
+       "agentId": "<engineer agent id>",
+       "repositories": ["micronaut-projects/micronaut-serialization"],
+       "ownPullRequestsOnly": true,
+       "requireMention": false,
+       "maxWakesPerExternalAuthorPerDay": 3
      }
    ]
-
-   The QA routes start on the pilot repository; widen `repositories` to `micronaut-projects/*` once the pilot holds. Subscribe the App to *Issues* events too.
    ```
 
-5. Give each agent a tool-access grant for the plugin tools listed in `skills/paperclip-plugin-tools/SKILL.md`.
-6. Run `git init -q` in each agent's home (`<instance>/workspaces/<agent id>`) as the Paperclip user. Otherwise Codex's sandbox leaves an empty `.git` placeholder there, and Paperclip refuses to start later runs in that folder (`workspace_git_source_unproven`), such as its follow-up runs and the plugin's retries.
+   The Reviewer's comment routes leave the Engineer's pull requests to the Engineer. A review with inline comments, or a reply in a review thread, arrives as one `pull_request_review` event, so the Engineer needs no route for single review comments. The QA and Engineer routes start on the pilot repository; widen `repositories` to `micronaut-projects/*` once the pilot holds. Subscribe the App to *Issues* and *Pull request review* events too.
+
+5. Give each agent a tool-access grant for the plugin tools listed for it in `skills/paperclip-plugin-tools/SKILL.md`, and nothing else.
+6. Configure the build sandbox runner in the plugin config (`sandboxRunnerUrls` and `sandboxRunnerTokenRefs`, plugin 0.23 or newer).
+7. Run `git init -q` in each agent's home (`<instance>/workspaces/<agent id>`) as the Paperclip user. Otherwise Codex's sandbox leaves an empty `.git` placeholder there, and Paperclip refuses to start later runs in that folder (`workspace_git_source_unproven`), such as its follow-up runs and the plugin's retries.
 
 ## Updating
 
