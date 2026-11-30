@@ -17,6 +17,16 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 export const PLUGIN_ID = "io.micronaut.build.shared.settings";
 export const SETTINGS_FILES = ["settings.gradle", "settings.gradle.kts"];
+export const CHECKSTYLE_FILE = "config/checkstyle/checkstyle.xml";
+
+/**
+ * Checkstyle 13.11, which micronaut-build 8.2 brings, no longer has the JavadocStyle check, so a configuration that
+ * still names it fails to load. Returns the configuration without it, or undefined when there is nothing to remove.
+ */
+export function dropRemovedChecks(content) {
+  const updated = content.replace(/^[ \t]*<module\s+name="JavadocStyle"\s*\/>[ \t]*\r?\n/gm, "");
+  return updated === content ? undefined : updated;
+}
 const GITHUB_HEADERS = { Accept: "application/vnd.github+json", "User-Agent": "cliponaut-engineer" };
 
 const USAGE = `Usage:
@@ -82,7 +92,8 @@ export function pullRequestBody(current, version) {
   return [
     "## What changed",
     "",
-    `- Updates micronaut-build (\`${PLUGIN_ID}\`) from ${current} to ${version}. Nothing else.`,
+    `- Updates micronaut-build (\`${PLUGIN_ID}\`) from ${current} to ${version}.`,
+    "- Removes the `JavadocStyle` check from the Checkstyle configuration when it is there: Checkstyle 13.11, which this micronaut-build version brings, no longer has it, and the configuration fails to load with it. micronaut-project-template drops it too.",
     "",
     "## Why",
     "",
@@ -143,7 +154,12 @@ export async function readRepository(repository, branch, fetchImpl = fetch) {
   if (exists.status !== 404) throw new Error(`branch lookup answered ${exists.status}`);
   for (const file of SETTINGS_FILES) {
     const response = await fetchImpl(`https://raw.githubusercontent.com/${repository}/${encodeURIComponent(base)}/${file}`, { headers: GITHUB_HEADERS });
-    if (response.ok) return { base, file, content: await response.text() };
+    if (response.ok) {
+      const content = await response.text();
+      const checkstyle = await fetchImpl(`https://raw.githubusercontent.com/${repository}/${encodeURIComponent(base)}/${CHECKSTYLE_FILE}`, { headers: GITHUB_HEADERS });
+      if (!checkstyle.ok && checkstyle.status !== 404) throw new Error(`${CHECKSTYLE_FILE} answered ${checkstyle.status}`);
+      return { base, file, content, checkstyle: checkstyle.ok ? await checkstyle.text() : undefined };
+    }
     if (response.status !== 404) throw new Error(`${file} answered ${response.status}`);
   }
   return { base, reason: "no settings file" };
@@ -155,11 +171,14 @@ export async function bumpRepository(repository, options, { read = readRepositor
   if (found.reason) return { repository, action: "skipped", reason: found.reason };
   const bumped = bumpSettings(found.content, options.version);
   if (bumped.reason) return { repository, action: "skipped", reason: bumped.reason };
-  if (options.dryRun) return { repository, action: "would-open", base: found.base, from: bumped.current };
+  const files = [{ path: found.file, content: bumped.content }];
+  const checkstyle = found.checkstyle === undefined ? undefined : dropRemovedChecks(found.checkstyle);
+  if (checkstyle !== undefined) files.push({ path: CHECKSTYLE_FILE, content: checkstyle });
+  if (options.dryRun) return { repository, action: "would-open", base: found.base, from: bumped.current, files: files.map((file) => file.path) };
   await call("push_branch_files", {
     repository, branch, baseBranch: found.base,
     message: `Update micronaut-build to ${options.version}`,
-    files: [{ path: found.file, content: bumped.content }],
+    files,
   });
   await call("create_pull_request", {
     repository, head: branch, base: found.base,
@@ -167,7 +186,7 @@ export async function bumpRepository(repository, options, { read = readRepositor
     body: pullRequestBody(bumped.current, options.version),
     labels: ["type: dependency-upgrade"],
   });
-  return { repository, action: "opened", base: found.base, from: bumped.current };
+  return { repository, action: "opened", base: found.base, from: bumped.current, files: files.map((file) => file.path) };
 }
 
 export async function campaign(options, { bump = bumpRepository, log = (line) => console.log(line), pause = 2000 } = {}) {

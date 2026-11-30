@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { bumpRepository, bumpSettings, campaign, compareVersions, parseArgs, pullRequestBody, readRepository } from "../skills/micronaut-agent-branch/scripts/build-bump.mjs";
+import { bumpRepository, bumpSettings, dropRemovedChecks, campaign, compareVersions, parseArgs, pullRequestBody, readRepository } from "../skills/micronaut-agent-branch/scripts/build-bump.mjs";
 
 const groovy = "plugins {\n    id 'io.micronaut.build.shared.settings' version '8.1.5'\n}\n";
 const kotlin = "plugins {\n    id(\"io.micronaut.build.shared.settings\") version \"8.0.0-M18\"\n}\n";
@@ -34,7 +34,7 @@ test("a repository gets one push and one pull request to its default branch, as 
   const calls = [];
   const read = async () => ({ base: "5.3.x", file: "settings.gradle", content: groovy });
   const result = await bumpRepository("micronaut-projects/micronaut-core", { version: "8.2.3" }, { read, call: async (name, params) => calls.push([name, params]) });
-  assert.deepEqual(result, { repository: "micronaut-projects/micronaut-core", action: "opened", base: "5.3.x", from: "8.1.5" });
+  assert.deepEqual(result, { repository: "micronaut-projects/micronaut-core", action: "opened", base: "5.3.x", from: "8.1.5", files: ["settings.gradle"] });
   assert.deepEqual(calls.map(([name]) => name), ["push_branch_files", "create_pull_request"]);
   assert.equal(calls[0][1].branch, "cliponaut/micronaut-build-8.2.3");
   assert.equal(calls[0][1].baseBranch, "5.3.x");
@@ -64,4 +64,16 @@ test("an existing branch, a dry run and a failure open nothing", async () => {
   });
   assert.equal(summary.failed, 1);
   assert.deepEqual(summary.skipped, { "legacy 7.6.6": 1 });
+});
+
+test("the JavadocStyle check that Checkstyle 13.11 removed goes in the same commit", async () => {
+  const config = "<module name=\"TreeWalker\">\n        <module name=\"JavadocType\"/>\n        <module name=\"JavadocStyle\"/>\n        <module name=\"MissingJavadocType\"/>\n</module>\n";
+  assert.equal(dropRemovedChecks(config), config.replace("        <module name=\"JavadocStyle\"/>\n", ""));
+  assert.equal(dropRemovedChecks(config.replace("        <module name=\"JavadocStyle\"/>\n", "")), undefined);
+  const calls = [];
+  const read = async () => ({ base: "1.0.x", file: "settings.gradle", content: groovy, checkstyle: config });
+  const result = await bumpRepository("micronaut-projects/micronaut-aot", { version: "8.2.3" }, { read, call: async (name, params) => calls.push([name, params]) });
+  assert.deepEqual(result.files, ["settings.gradle", "config/checkstyle/checkstyle.xml"]);
+  assert.doesNotMatch(calls[0][1].files[1].content, /JavadocStyle/);
+  assert.match(calls[0][1].files[1].content, /JavadocType/);
 });
