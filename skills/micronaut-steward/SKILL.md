@@ -56,7 +56,7 @@ Maintainers' pull requests are never closed, and the Steward never reminds a mai
 
 ## One-off: stale sweep
 
-Only when your task asks for the stale sweep, and instead of the weekly pass. It closes open issues and external pull requests in public repositories with no activity for two years, as Álvaro decided on 2026-11-30. It skips maintainers' items, bots' items, assigned items, items anyone ever reopened, and anything `status: acknowledged`, `status: validated` or `status: in progress`. Each item gets one comment, `status: stale` and `closed: stale`, and is closed (issues as not planned). The script decides; do not read the items.
+Only when your task asks for the stale sweep, and instead of the weekly pass. It closes open issues and external pull requests in public repositories with no activity for two years, as Álvaro decided on 2026-11-30. It skips maintainers' items, bots' items, assigned items, items anyone ever reopened, and anything `status: acknowledged`, `status: validated` or `status: in progress`. Each item gets one comment, `status: stale` and `closed: stale`, and is closed (issues as not planned). The script decides; do not read the items. Run it as shipped, never a copy you changed; if it fails in a way a rerun does not fix, finish with the failure in the summary.
 
 ```bash
 node <skill-directory>/scripts/stale-sweep.mjs [--repo micronaut-projects/<name>] --limit 40
