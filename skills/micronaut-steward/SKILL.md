@@ -54,6 +54,16 @@ External authors (author association other than owner, member or collaborator, a
 
 Maintainers' pull requests are never closed, and the Steward never reminds a maintainer about their own idle pull request: they know where it stands.
 
+## One-off: stale sweep
+
+Only when your task asks for the stale sweep, and instead of the weekly pass. It closes open issues and external pull requests in public repositories with no activity for two years, as Álvaro decided on 2026-11-30. It skips maintainers' items, bots' items, assigned items and anything `status: acknowledged`, `status: validated` or `status: in progress`. Each item gets one comment, `status: stale` and `closed: stale`, and is closed (issues as not planned). The script decides; do not read the items.
+
+```bash
+node <skill-directory>/scripts/stale-sweep.mjs [--repo micronaut-projects/<name>] --limit 40
+```
+
+Run it with the `--repo` the task names, or without one for the whole organization. Repeat until its summary shows `remaining` 0, at most 10 times in one run. Closed items drop out of the search, so a rerun continues where the last one stopped. When it exits with `2`, some items failed: run it once more, then finish with the summary line `Stale sweep: closed <n>, failed <n>, remaining <n>`.
+
 ## 6. Memory
 
 `recall_memories` per repository with the words `triage`, `fix`, `review`. Forget (`forget_memory`) a note that duplicates another one (keep the newer), names a branch, file or class that no longer exists (check with `get_pull_request` or the issue it cites when one is named), or holds anything that looks like a secret or personal data. At most 10 removals a week; count them in the summary.
