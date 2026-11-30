@@ -41,7 +41,7 @@ test("a repository gets one push and one pull request to its default branch, as 
   assert.deepEqual(calls[0][1].files, [{ path: "settings.gradle", content: groovy.replace("8.1.5", "8.2.3") }]);
   assert.equal(calls[1][1].base, "5.3.x");
   assert.equal(calls[1][1].draft, undefined);
-  assert.match(calls[1][1].body, /\| \*\*Risk tier\*\*\s+\| T0\s+\|/);
+  assert.match(calls[1][1].body, /\| \*\*Risk tier\*\*\s+\| T2\s+\|/);
   assert.match(pullRequestBody("8.1.5", "8.2.3"), /from 8\.1\.5 to 8\.2\.3/);
 });
 

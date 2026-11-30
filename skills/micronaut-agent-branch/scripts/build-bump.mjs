@@ -104,7 +104,7 @@ export function pullRequestBody(current, version) {
     "|-----------------------------|-----------------|",
     "| **AI use**                  | agent-generated |",
     "| **AI tool**                 | Claude Code     |",
-    "| **Risk tier**               | T0              |",
+    "| **Risk tier**               | T2              |",
     "| **API or behaviour change** | no              |",
   ].join("\n");
 }
