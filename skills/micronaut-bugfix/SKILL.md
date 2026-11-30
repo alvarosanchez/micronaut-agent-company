@@ -21,6 +21,8 @@ A fix is the smallest change in the module that owns the bug that makes the repr
 - Fix the cause in the module that owns it; no fallbacks that hide a failure, no unrelated refactoring, formatting or renames.
 - Never weaken, skip, disable or delete a test, never lower a coverage or quality threshold, never change `.github/`, build logic under `buildSrc/` or `gradle/`, or versions in `gradle/libs.versions.toml` unless the issue is a dependency upgrade that names that version.
 - Keep public API and default behaviour unless the issue is that they are wrong; a change to either is T2 and needs a line in the guide's Breaking Changes section (`src/main/docs/guide`).
+- The fix branch builds a patch release, so it takes no new public API, configuration property or feature, and no removed or changed public signature. When the only real fix needs one, stop: comment on the issue which change it needs and that it belongs on the next minor branch (new API) or the next major branch (a breaking change), remove `status: in progress`, keep the branch if it holds the QA Engineer's test, and open no pull request. A maintainer decides the target.
+- A dependency upgrade on the fix branch is a patch or minor version of the library. A new major version, a BOM or Java baseline move, or a change that pulls a different major of a transitive dependency is not a patch: stop as above.
 - Follow the code around you: Java 17 language level unless the module uses newer, JSpecify `@Nullable`/`@NonNull` where the package uses them, Javadoc on public types and methods, `@since` on new public API with the next patch version.
 - The reproduction test stays, as a regression test, in the module's usual test style (Spock or JUnit, as its neighbours).
 

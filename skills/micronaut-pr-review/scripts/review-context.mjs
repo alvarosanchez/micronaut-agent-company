@@ -112,6 +112,48 @@ export function parseArgs(argv) {
   return options;
 }
 
+function parseSemver(text) {
+  const match = String(text ?? "").match(/^v?(\d+)\.(\d+)\.(\d+)(-SNAPSHOT)?$/);
+  return match ? { major: Number(match[1]), minor: Number(match[2]), patch: Number(match[3]), text: `${match[1]}.${match[2]}.${match[3]}` } : undefined;
+}
+
+/** The newest final release from `git ls-remote --tags` output (v1.2.3 or 1.2.3; prereleases are not final). */
+export function latestRelease(lsRemoteTags) {
+  let latest;
+  for (const line of String(lsRemoteTags ?? "").split("\n")) {
+    const tag = line.match(/refs\/tags\/(\S+)$/)?.[1];
+    const version = tag && !tag.endsWith("-SNAPSHOT") ? parseSemver(tag) : undefined;
+    if (version && (!latest || version.major - latest.major || version.minor - latest.minor || version.patch - latest.patch) > 0) {
+      latest = version;
+    }
+  }
+  return latest;
+}
+
+/** `type:` labels each kind of base branch can take under SemVer. */
+export const TYPES_BY_TARGET = {
+  patch: ["type: bug", "type: regression", "type: improvement", "type: docs", "type: dependency-upgrade", "type: task"],
+  minor: ["type: bug", "type: regression", "type: improvement", "type: docs", "type: dependency-upgrade", "type: task", "type: enhancement"],
+  major: ["type: bug", "type: regression", "type: improvement", "type: docs", "type: dependency-upgrade", "type: task", "type: enhancement", "type: breaking"],
+};
+
+/**
+ * What release the pull request's base branch builds, from its projectVersion and the latest
+ * final release: the next `patch`, the next `minor`, the next `major`, `unreleased` (nothing
+ * released yet, so it takes what a major takes), or `other` (an older line, or a version this
+ * cannot place). `allowedTypes` are the `type:` labels that fit that release.
+ */
+export function classifyTarget(baseVersion, latest) {
+  const version = parseSemver(baseVersion);
+  if (!version) return { kind: "other", allowedTypes: null };
+  if (!latest) return { kind: "unreleased", allowedTypes: TYPES_BY_TARGET.major };
+  let kind = "other";
+  if (version.major === latest.major && version.minor === latest.minor && version.patch === latest.patch + 1) kind = "patch";
+  else if (version.major === latest.major && version.minor === latest.minor + 1 && version.patch === 0) kind = "minor";
+  else if (version.major === latest.major + 1 && version.minor === 0 && version.patch === 0) kind = "major";
+  return { kind, allowedTypes: TYPES_BY_TARGET[kind] ?? null };
+}
+
 /** Sorts a changed path into the review areas the findings use. */
 export function classifyPath(filePath) {
   if (EXCLUDED_PATH_PATTERNS.some((pattern) => pattern.test(filePath))) return "generated";
@@ -280,6 +322,17 @@ export async function prepareReviewContext(options) {
     await writeFile(agentsMdPath, agentsMd.slice(0, AGENTS_MD_MAX_CHARS), "utf8");
   }
 
+  const tags = await git(gitDir, ["ls-remote", "--tags", "--refs", "origin"], { allowFailure: true });
+  const baseProperties = await git(gitDir, ["show", `refs/base/${options.base}:gradle.properties`], { allowFailure: true });
+  const baseVersion = String(baseProperties ?? "").match(/^projectVersion\s*=\s*(\S+)\s*$/m)?.[1] ?? null;
+  const latest = tags === undefined ? undefined : latestRelease(tags);
+  const target = {
+    baseBranch: options.base,
+    projectVersion: baseVersion,
+    latestRelease: latest?.text ?? null,
+    ...(tags === undefined ? { kind: "other", allowedTypes: null, note: "the release tags could not be read" } : classifyTarget(baseVersion, latest)),
+  };
+
   const areas = {};
   for (const file of files) {
     const entry = areas[file.area] ?? { files: 0, additions: 0, deletions: 0 };
@@ -298,6 +351,7 @@ export async function prepareReviewContext(options) {
     reviews: state.reviews,
     from: range.from,
     ...(range.note ? { note: range.note } : {}),
+    target,
     files,
     areas,
     diffPath,

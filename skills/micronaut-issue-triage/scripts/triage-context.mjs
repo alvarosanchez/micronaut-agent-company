@@ -129,6 +129,13 @@ export function searchQueries(title, body) {
   ].map((query) => query.trim()).filter(Boolean))];
 }
 
+/** Orders branch names such as 4.9.x and 4.10.x by their numbers, not as text. */
+export function compareBranchNames(left, right) {
+  const [leftMajor, leftMinor] = left.split(".").map(Number);
+  const [rightMajor, rightMinor] = right.split(".").map(Number);
+  return leftMajor - rightMajor || leftMinor - rightMinor;
+}
+
 function compareVersions(left, right) {
   return left.major - right.major || left.minor - right.minor || left.patch - right.patch;
 }
@@ -241,7 +248,7 @@ export async function readRepositoryFacts(options) {
   ]);
   const releases = parseReleaseTags(tags);
   const { defaultBranch, branches } = parseBranches(heads);
-  const candidates = [...new Set([defaultBranch, ...branches.sort().reverse().slice(0, 3)].filter(Boolean))];
+  const candidates = [...new Set([defaultBranch, ...[...branches].sort(compareBranchNames).reverse().slice(0, 3)].filter(Boolean))];
   await git(gitDir, ["fetch", "--quiet", "--no-tags", "--depth=1", "--filter=blob:none", "origin",
     ...candidates.map((branch) => `+refs/heads/${branch}:refs/heads/${branch}`)]);
   const branchVersions = {};

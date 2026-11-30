@@ -7,6 +7,8 @@ import path from "node:path";
 import test from "node:test";
 
 import {
+  classifyTarget,
+  latestRelease,
   classifyPath,
   markReviewed,
   parseArgs,
@@ -176,4 +178,18 @@ test("a pull request gets at most four reviews unless a maintainer asks for a fr
   assert.equal(used.previousConclusion, "failure");
   assert.equal((await prepareReviewContext(optionsFor(fixture, ["--full"]))).status, "ready", "a mention still gets a fresh review");
   assert.throws(() => parseArgs(["--mark-reviewed", "--repo", "a/b", "--pr", "1", "--head", "a".repeat(40), "--conclusion", "maybe"]), /--conclusion/);
+});
+
+test("the base branch is classified by the release its projectVersion builds", () => {
+  const latest = latestRelease("a\trefs/tags/v4.9.2\nb\trefs/tags/v4.10.0-M1\nc\trefs/tags/4.9.10\nd\trefs/tags/v3.0.0\n");
+  assert.equal(latest.text, "4.9.10", "prereleases are not final, and versions compare numerically");
+  assert.equal(classifyTarget("4.9.11-SNAPSHOT", latest).kind, "patch");
+  assert.equal(classifyTarget("4.10.0-SNAPSHOT", latest).kind, "minor");
+  assert.equal(classifyTarget("5.0.0-SNAPSHOT", latest).kind, "major");
+  assert.equal(classifyTarget("4.8.3-SNAPSHOT", latest).kind, "other");
+  assert.equal(classifyTarget("1.0.0-SNAPSHOT", undefined).kind, "unreleased");
+  assert.ok(!classifyTarget("4.9.11-SNAPSHOT", latest).allowedTypes.includes("type: enhancement"));
+  assert.ok(classifyTarget("4.10.0-SNAPSHOT", latest).allowedTypes.includes("type: enhancement"));
+  assert.ok(!classifyTarget("4.10.0-SNAPSHOT", latest).allowedTypes.includes("type: breaking"));
+  assert.ok(classifyTarget("5.0.0-SNAPSHOT", latest).allowedTypes.includes("type: breaking"));
 });
