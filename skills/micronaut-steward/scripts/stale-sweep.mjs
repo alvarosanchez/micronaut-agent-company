@@ -5,6 +5,7 @@
 // the Cliponaut App. No model reads the items: the rules below decide. Closed items drop out of the
 // search, so running it again continues where it stopped.
 import { execFile } from "node:child_process";
+import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -12,7 +13,6 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 const here = path.dirname(fileURLToPath(import.meta.url));
-const PLUGIN_TOOL = path.resolve(here, "../../paperclip-plugin-tools/scripts/plugin-tool.mjs");
 
 export const MAINTAINER_ASSOCIATIONS = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
 export const PROTECTED_LABELS = new Set(["status: acknowledged", "status: validated", "status: in progress", "closed: stale"]);
@@ -36,11 +36,14 @@ export const PULL_REQUEST_COMMENT = [
 ].join("\n");
 
 const USAGE = `Usage:
-  stale-sweep.mjs [--repo micronaut-projects/<name>] [--before YYYY-MM-DD] [--limit N] [--dry-run]
+  stale-sweep.mjs [--repo micronaut-projects/<name>] [--before YYYY-MM-DD] [--limit N] [--dry-run] [--plugin-tool <path>]
 
 Lists open issues and pull requests not updated since --before (default: two years ago) and, unless
 --dry-run, comments, labels "${STALE_LABEL}" and "${CLOSED_LABEL}" and closes each, at most --limit
-(default 40) per run. Prints one JSON line per item and a summary.`;
+(default 40) per run. Items anyone ever reopened are left alone; that check reads each item's events
+anonymously (60 requests an hour), so a run that hits the limit stops with "rateLimited" in its summary.
+--plugin-tool defaults to scripts/plugin-tool.mjs of the paperclip-plugin-tools skill installed next to
+this one. Prints one JSON line per item and a summary.`;
 
 export function parseArgs(argv, now = new Date()) {
   const twoYearsAgo = new Date(now);
@@ -59,6 +62,7 @@ export function parseArgs(argv, now = new Date()) {
       case "--before": options.before = value(); break;
       case "--limit": options.limit = Number(value()); break;
       case "--dry-run": options.dryRun = true; break;
+      case "--plugin-tool": options.pluginTool = value(); break;
       case "--help": case "-h": options.help = true; break;
       default: throw new Error(`Unknown option ${arg}.\n\n${USAGE}`);
     }
@@ -91,11 +95,44 @@ export function repositoryOf(item) {
   return match ? match[1].toLowerCase() : undefined;
 }
 
+/**
+ * Paperclip installs each skill in a directory named after it, sometimes with a hash suffix
+ * (paperclip-plugin-tools--351cbd7e9f), so the helper is found by prefix next to this skill.
+ */
+export function findPluginTool(skillsDirectory = path.resolve(here, "../..")) {
+  const names = existsSync(skillsDirectory) ? readdirSync(skillsDirectory) : [];
+  const candidates = names.filter((name) => name === "paperclip-plugin-tools" || name.startsWith("paperclip-plugin-tools--")).sort();
+  for (const name of candidates) {
+    const file = path.join(skillsDirectory, name, "scripts", "plugin-tool.mjs");
+    if (existsSync(file)) return file;
+  }
+  throw new Error(`No paperclip-plugin-tools skill next to this one in ${skillsDirectory}. Pass --plugin-tool <path>.`);
+}
+
+const GITHUB_HEADERS = { Accept: "application/vnd.github+json", "User-Agent": "cliponaut-steward" };
+
+/** True when anyone ever reopened the item. A history too long to read counts as reopened. */
+export async function wasReopened(item, fetchImpl = fetch) {
+  if (item.state_reason === "reopened") return true;
+  for (let page = 1; page <= 5; page += 1) {
+    const response = await fetchImpl(`https://api.github.com/repos/${repositoryOf(item)}/issues/${item.number}/events?per_page=100&page=${page}`, { headers: GITHUB_HEADERS });
+    if (!response.ok) {
+      const error = new Error(`GitHub events answered ${response.status}: ${(await response.text()).slice(0, 200)}`);
+      error.rateLimited = response.status === 403 || response.status === 429;
+      throw error;
+    }
+    const events = await response.json();
+    if (events.some((event) => event.event === "reopened")) return true;
+    if (events.length < 100) return false;
+  }
+  return true;
+}
+
 async function searchAll(query, fetchImpl = fetch) {
   const items = [];
   for (let page = 1; page <= 10; page += 1) {
     const url = `https://api.github.com/search/issues?q=${encodeURIComponent(query)}&sort=updated&order=asc&per_page=100&page=${page}`;
-    const response = await fetchImpl(url, { headers: { Accept: "application/vnd.github+json", "User-Agent": "cliponaut-steward" } });
+    const response = await fetchImpl(url, { headers: GITHUB_HEADERS });
     if (!response.ok) throw new Error(`GitHub search answered ${response.status}: ${(await response.text()).slice(0, 300)}`);
     const data = await response.json();
     items.push(...data.items);
@@ -106,8 +143,11 @@ async function searchAll(query, fetchImpl = fetch) {
   return items;
 }
 
+let pluginTool;
+
 async function tool(name, params) {
-  const { stdout } = await run(process.execPath, [PLUGIN_TOOL, "call", `paperclip-github-plugin:${name}`, "--params", JSON.stringify(params)], { maxBuffer: 16 * 1024 * 1024 });
+  pluginTool ??= findPluginTool();
+  const { stdout } = await run(process.execPath, [pluginTool, "call", `paperclip-github-plugin:${name}`, "--params", JSON.stringify(params)], { maxBuffer: 16 * 1024 * 1024 });
   return stdout;
 }
 
@@ -123,8 +163,9 @@ export async function closeItem(item, call = tool) {
   }
 }
 
-export async function sweep(options, { search = searchAll, close = closeItem, log = (line) => console.log(line), pause = 2000 } = {}) {
-  const summary = { candidates: 0, closed: 0, skipped: {}, failed: 0, remaining: 0, dryRun: options.dryRun };
+export async function sweep(options, { search = searchAll, close = closeItem, reopened = wasReopened, log = (line) => console.log(line), pause = 2000 } = {}) {
+  const summary = { candidates: 0, closed: 0, skipped: {}, failed: 0, remaining: 0, rateLimited: false, dryRun: options.dryRun };
+  const skip = (reason) => { summary.skipped[reason] = (summary.skipped[reason] ?? 0) + 1; };
   const items = [];
   for (const kind of ["issue", "pr"]) {
     items.push(...await search(searchQuery(options, kind)));
@@ -132,18 +173,36 @@ export async function sweep(options, { search = searchAll, close = closeItem, lo
   for (const item of items) {
     const reason = skipReason(item);
     if (reason) {
-      summary.skipped[reason] = (summary.skipped[reason] ?? 0) + 1;
+      skip(reason);
       continue;
     }
-    summary.candidates += 1;
     if (options.dryRun) {
+      summary.candidates += 1;
       log(JSON.stringify({ action: "would-close", url: item.html_url, kind: item.pull_request ? "pr" : "issue", updated: item.updated_at, author: item.user?.login, title: item.title }));
       continue;
     }
-    if (summary.closed + summary.failed >= options.limit) {
+    if (summary.closed + summary.failed >= options.limit || summary.rateLimited) {
+      summary.candidates += 1;
       summary.remaining += 1;
       continue;
     }
+    try {
+      if (await reopened(item)) {
+        skip("reopened");
+        continue;
+      }
+    } catch (error) {
+      summary.candidates += 1;
+      if (error.rateLimited) {
+        summary.rateLimited = true;
+        summary.remaining += 1;
+      } else {
+        summary.failed += 1;
+      }
+      log(JSON.stringify({ action: error.rateLimited ? "rate-limited" : "failed", url: item.html_url, error: String(error.message).slice(0, 300) }));
+      continue;
+    }
+    summary.candidates += 1;
     try {
       await close(item);
       summary.closed += 1;
@@ -166,6 +225,8 @@ async function main() {
       console.log(USAGE);
       return;
     }
+    if (options.pluginTool) pluginTool = path.resolve(options.pluginTool);
+    else if (!options.dryRun) pluginTool = findPluginTool();
     const summary = await sweep(options);
     if (summary.failed > 0) process.exitCode = 2;
   } catch (error) {
