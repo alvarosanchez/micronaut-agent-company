@@ -27,7 +27,7 @@ Nothing may wait on nobody, and nobody reads a weekly report, so the Steward tur
 
 - Closes, with one comment, issues whose feedback request went unanswered for 30 days, and external pull requests whose author ignored a reminder for another 30 days. Maintainers' pull requests are never closed.
 - Requeues work that stalled with an agent for 7 days (acknowledged issues never triaged, validated issues with no fix, agent pull requests with red CI) through the plugin's `requeue_for_agent`. Work that stalls a second time goes to a maintainer with `status: awaiting validation` and a mention.
-- Reminds the person an item waits on, by @-mention: `status: awaiting validation` issues, review requests and approved pull requests unmerged for 7 days, idle maintainer pull requests after 30 days.
+- Reminds the person an item waits on, by @-mention: `status: awaiting validation` issues, review requests and approved pull requests unmerged for 7 days. Maintainers are never reminded about their own idle pull requests, and an item gets at most one Steward comment per run.
 - Removes duplicate or obsolete notes from the shared memory (at most 10 a week), and closes its weekly task with a one-line count.
 
 ## What the Engineer does

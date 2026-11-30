@@ -365,3 +365,9 @@ test("the Steward comments at most once per item in a run", async () => {
   const { body } = frontmatter(await read("agents/steward/AGENTS.md"));
   assert.match(body, /at most one comment per item in a run/);
 });
+
+test("the Steward never reminds maintainers about their own idle pull requests", async () => {
+  const skill = await read("skills/micronaut-steward/SKILL.md");
+  assert.doesNotMatch(skill, /maintainer-idle/);
+  assert.match(skill, /never reminds a maintainer about their own idle pull request/);
+});
