@@ -1,6 +1,6 @@
 #!/bin/bash
-# Builds the micronaut-repro sbx template: JDK 25 (Temurin) + Gradle cache warmed by
-# micronaut-serialization's compileTestJava. Run as the runner user; logs to $HOME/template-build.log.
+# Builds the micronaut-repro sbx template: JDK 25 (Temurin), GraalVM Community for JDK 25 (for
+# nativeTest, at /opt/graalvm) + Gradle cache warmed by micronaut-serialization's compileTestJava. Run as the runner user; logs to $HOME/template-build.log.
 LOG=$HOME/template-build.log
 : > "$LOG"
 log() { echo "$@" >> "$LOG"; }
@@ -17,6 +17,17 @@ curl -fsSL https://api.adoptium.net/v3/binary/latest/25/ga/linux/x64/jdk/hotspot
 /opt/jdk/bin/java -version 2>&1 | grep -v JAVA_TOOL | head -1
 echo "export JAVA_HOME=/opt/jdk; export PATH=/opt/jdk/bin:\$PATH" >> ~/.profile
 ' >> "$LOG" 2>&1 || { log JDK_FAILED; exit 2; }
+
+# GraalVM Community, latest JDK 25 release: native-image for nativeTest. GRAALVM_HOME points to it
+# in every run; JAVA_HOME stays Temurin.
+sbx exec tmpl-build sh -c '
+set -e
+tag=$(git ls-remote --tags --refs https://github.com/graalvm/graalvm-ce-builds.git "refs/tags/jdk-25*" | sed "s|.*refs/tags/||" | grep -E "^jdk-25(\.[0-9]+)*\$" | sort -V | tail -1)
+version=${tag#jdk-}
+sudo mkdir -p /opt/graalvm
+curl -fsSL "https://github.com/graalvm/graalvm-ce-builds/releases/download/$tag/graalvm-community-jdk-${version}_linux-x64_bin.tar.gz" | sudo tar xz -C /opt/graalvm --strip-components=1
+/opt/graalvm/bin/native-image --version | head -1
+' >> "$LOG" 2>&1 || { log GRAALVM_FAILED; exit 3; }
 t1=$(date +%s)
 
 sbx exec tmpl-build sh -c '
@@ -30,13 +41,13 @@ t2=$(date +%s)
 sbx exec tmpl-build sh -c '
 cd ~/micronaut-serialization && JAVA_HOME=/opt/jdk ./gradlew --stop >/dev/null 2>&1
 cd ~ && rm -rf micronaut-serialization
-du -sh ~/.gradle /opt/jdk
+du -sh ~/.gradle /opt/jdk /opt/graalvm
 ' >> "$LOG" 2>&1
 sbx stop tmpl-build >> "$LOG" 2>&1
 sbx template save tmpl-build micronaut-repro:jdk25 >> "$LOG" 2>&1
 log "SAVE_EXIT=$?"
 t3=$(date +%s)
-log "TIMES create+jdk=$((t1-t0))s warm=$((t2-t1))s save=$((t3-t2))s"
+log "TIMES create+jdk+graalvm=$((t1-t0))s warm=$((t2-t1))s save=$((t3-t2))s"
 sbx rm -f tmpl-build >> "$LOG" 2>&1
 sbx template ls >> "$LOG" 2>&1
 log BUILD_DONE

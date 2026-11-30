@@ -27,6 +27,16 @@ node <skill-directory>/scripts/agent-branch.mjs pushed --dir "$PAPERCLIP_RUN_SCR
 
 `files` writes every change since the checkout (or since the last `pushed`) as the tool's parameters, with `expectedHeadSha` when the branch exists and `baseBranch` when it is new. It refuses binary files, files over 1 MiB, more than 50 files and anything under `.github/workflows/` or `.github/actions/`. If the push fails because the branch moved, check out again into a new directory and redo the change; never push over someone else's commit.
 
+## Merge the base
+
+When a pull request conflicts with its base, or a maintainer asks to bring it up to date, merge the base in; never rebase, since the branch moves only forward. From a fresh checkout of the branch:
+
+```bash
+node <skill-directory>/scripts/agent-branch.mjs merge --repo <owner/repo> --branch cliponaut/issue-123 --base <pull request base> --dir "$PAPERCLIP_RUN_SCRATCH_DIR/wt"
+```
+
+It merges without committing and prints the `conflicted` files. Edit each one to keep both sides' intent and remove every conflict marker. Then `files` and `push_branch_files` as above, with message `Merge branch '<base>' into cliponaut/issue-123`: the parameters carry `mergeBranch`, and the plugin makes the merge commit from the base's tree plus every file your branch changes against it. `files` refuses a file that still has conflict markers, and the plugin refuses a push that leaves out one of the branch's changes.
+
 Commit messages are one line in the imperative, such as `Deserialize records with compact constructors`, with no issue reference (`Fixes #N` goes in the pull request description only).
 
 ## Test in the build sandbox

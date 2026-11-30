@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { assertAgentBranch, checkout, files, markPushed, parseArgs } from "../skills/micronaut-agent-branch/scripts/agent-branch.mjs";
+import { assertAgentBranch, checkout, files, markPushed, merge, parseArgs } from "../skills/micronaut-agent-branch/scripts/agent-branch.mjs";
 
 function sh(cwd, ...args) {
   return execFileSync("git", args, {
@@ -107,4 +107,37 @@ test("an existing branch is pushed with its expected head, and pushed moves the 
   const next = await markPushed(dir, pushed);
   assert.equal(next.baseSha, pushed);
   await assert.rejects(files({ ...base(root, bare), branch: "cliponaut/issue-9", dir, message: "third", out }), /Nothing changed/);
+});
+
+test("merge brings the base into the branch, waits for conflicts to be resolved, and pushes every branch change", async () => {
+  const { root, bare, work } = origin();
+  sh(work, "checkout", "--quiet", "-b", "cliponaut/issue-11");
+  writeFileSync(path.join(work, "src", "A.java"), "class A { int fix; }\n");
+  writeFileSync(path.join(work, "src", "ATest.java"), "class ATest {}\n");
+  sh(work, "add", ".");
+  sh(work, "commit", "--quiet", "-m", "fix");
+  sh(work, "push", "--quiet", bare, "cliponaut/issue-11");
+  sh(work, "checkout", "--quiet", "4.7.x");
+  writeFileSync(path.join(work, "src", "A.java"), "class A { int other; }\n");
+  writeFileSync(path.join(work, "B.java"), "class B {}\n");
+  sh(work, "add", ".");
+  sh(work, "commit", "--quiet", "-m", "base moves");
+  sh(work, "push", "--quiet", bare, "4.7.x");
+  const baseSha = sh(work, "rev-parse", "HEAD");
+
+  const dir = path.join(root, "wt");
+  const args = { ...base(root, bare), branch: "cliponaut/issue-11", dir };
+  await checkout(args);
+  const result = await merge({ ...args, base: "4.7.x" });
+  assert.equal(result.mergeSha, baseSha);
+  assert.deepEqual(result.conflicted, ["src/A.java"]);
+  const out = path.join(root, "merge.json");
+  await assert.rejects(files({ ...args, message: "Merge 4.7.x", out }), /conflict markers/);
+  writeFileSync(path.join(dir, "src", "A.java"), "class A { int other; int fix; }\n");
+  await files({ ...args, message: "Merge 4.7.x", out });
+  const params = JSON.parse(readFileSync(out, "utf8"));
+  assert.equal(params.mergeBranch, "4.7.x");
+  // Against the base: the branch's own files only, not B.java that came from the base.
+  assert.deepEqual(params.files.map((file) => file.path).sort(), ["src/A.java", "src/ATest.java"]);
+  await assert.rejects(merge({ ...args, base: "4.7.x" }), /already in progress/);
 });
