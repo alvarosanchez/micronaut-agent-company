@@ -24,7 +24,9 @@ export const CHECKSTYLE_FILE = "config/checkstyle/checkstyle.xml";
  * still names it fails to load. Returns the configuration without it, or undefined when there is nothing to remove.
  */
 export function dropRemovedChecks(content) {
-  const updated = content.replace(/^[ \t]*<module\s+name="JavadocStyle"\s*\/>[ \t]*\r?\n/gm, "");
+  const updated = content
+    .replace(/^[ \t]*<module\s+name="JavadocStyle"\s*\/>[ \t]*\r?\n/gm, "")
+    .replace(/^[ \t]*<module\s+name="JavadocStyle"\s*>[\s\S]*?<\/module>[ \t]*\r?\n/gm, "");
   return updated === content ? undefined : updated;
 }
 const GITHUB_HEADERS = { Accept: "application/vnd.github+json", "User-Agent": "cliponaut-engineer" };

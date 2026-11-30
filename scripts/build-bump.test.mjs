@@ -70,6 +70,8 @@ test("the JavadocStyle check that Checkstyle 13.11 removed goes in the same comm
   const config = "<module name=\"TreeWalker\">\n        <module name=\"JavadocType\"/>\n        <module name=\"JavadocStyle\"/>\n        <module name=\"MissingJavadocType\"/>\n</module>\n";
   assert.equal(dropRemovedChecks(config), config.replace("        <module name=\"JavadocStyle\"/>\n", ""));
   assert.equal(dropRemovedChecks(config.replace("        <module name=\"JavadocStyle\"/>\n", "")), undefined);
+  const block = "<module name=\"TreeWalker\">\n        <module name=\"JavadocStyle\">\n            <property name=\"checkFirstSentence\" value=\"false\"/>\n        </module>\n        <module name=\"JavadocType\"/>\n</module>\n";
+  assert.equal(dropRemovedChecks(block), "<module name=\"TreeWalker\">\n        <module name=\"JavadocType\"/>\n</module>\n");
   const calls = [];
   const read = async () => ({ base: "1.0.x", file: "settings.gradle", content: groovy, checkstyle: config });
   const result = await bumpRepository("micronaut-projects/micronaut-aot", { version: "8.2.3" }, { read, call: async (name, params) => calls.push([name, params]) });
