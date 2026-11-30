@@ -36,6 +36,8 @@ Hand it back once with `requeue_for_agent` (the `reason` is one line on what sta
 
 ## 4. Work waiting on a person
 
+An item gets at most one Steward comment per run. Go through sections 3, 4 and 5 in that order, and skip in a later section every item that an earlier one already requeued or commented on: a pull request waiting on its reviewer is not also waiting on its author.
+
 One comment each, @-mentioning the owner (step 2), saying in one or two sentences what they need to decide or do, with the marker in brackets:
 
 - Open issues with `status: awaiting validation` updated before `<7d>` (`awaiting-validation`).

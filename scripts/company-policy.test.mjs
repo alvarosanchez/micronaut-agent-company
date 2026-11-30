@@ -357,3 +357,11 @@ test("the Reviewer checks a wide security list and never spells out an exploit",
   }
   assert.match(skill, /never describe how to exploit it in public/);
 });
+
+test("the Steward comments at most once per item in a run", async () => {
+  const skill = await read("skills/micronaut-steward/SKILL.md");
+  assert.match(skill, /An item gets at most one Steward comment per run/);
+  assert.match(skill, /a pull request waiting on its reviewer is not also waiting on its author/);
+  const { body } = frontmatter(await read("agents/steward/AGENTS.md"));
+  assert.match(body, /at most one comment per item in a run/);
+});
