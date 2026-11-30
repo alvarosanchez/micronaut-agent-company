@@ -18,6 +18,16 @@ curl -fsSL https://api.adoptium.net/v3/binary/latest/25/ga/linux/x64/jdk/hotspot
 echo "export JAVA_HOME=/opt/jdk; export PATH=/opt/jdk/bin:\$PATH" >> ~/.profile
 ' >> "$LOG" 2>&1 || { log JDK_FAILED; exit 2; }
 
+# native-image links with the system C toolchain: gcc, the C library headers and zlib. The Debian
+# package hosts are allowed for this build sandbox only, like the downloads above.
+sbx policy allow network --sandbox tmpl-build "deb.debian.org:80,deb.debian.org:443,dhi.io:80,dhi.io:443" >> "$LOG" 2>&1
+sbx exec tmpl-build sh -c '
+set -e
+sudo apt-get update -qq
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends gcc libc6-dev zlib1g-dev
+gcc --version | head -1
+' >> "$LOG" 2>&1 || { log TOOLCHAIN_FAILED; exit 4; }
+
 # GraalVM Community, latest JDK 25 release: native-image for nativeTest. GRAALVM_HOME points to it
 # in every run; JAVA_HOME stays Temurin.
 sbx exec tmpl-build sh -c '
