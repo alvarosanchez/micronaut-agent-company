@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import test from "node:test";
 
-import { closeItem, parseArgs, searchQuery, skipReason, sweep } from "../skills/micronaut-steward/scripts/stale-sweep.mjs";
+import { closeItem, findPluginTool, parseArgs, searchQuery, skipReason, sweep, wasReopened } from "../skills/micronaut-steward/scripts/stale-sweep.mjs";
 
 const item = (overrides = {}) => ({
   number: 7, state: "open", html_url: "https://github.com/micronaut-projects/micronaut-serialization/issues/7",
@@ -45,11 +48,49 @@ test("a dry run closes nothing, and a run stops at its limit and reports what re
   const items = [item(), item({ number: 8 }), item({ number: 9, author_association: "OWNER" })];
   const search = async (query) => (query.includes("is:issue") ? items : []);
   const closed = [];
-  const dry = await sweep({ ...parseArgs(["--dry-run"]) }, { search, close: async (i) => closed.push(i.number), log: () => {}, pause: 0 });
+  const reopened = async () => false;
+  const dry = await sweep({ ...parseArgs(["--dry-run"]) }, { search, close: async (i) => closed.push(i.number), reopened, log: () => {}, pause: 0 });
   assert.deepEqual(closed, []);
   assert.equal(dry.candidates, 2);
-  const real = await sweep({ ...parseArgs(["--limit", "1"]) }, { search, close: async (i) => closed.push(i.number), log: () => {}, pause: 0 });
+  const real = await sweep({ ...parseArgs(["--limit", "1"]) }, { search, close: async (i) => closed.push(i.number), reopened, log: () => {}, pause: 0 });
   assert.deepEqual(closed, [7]);
   assert.equal(real.remaining, 1);
   assert.deepEqual(real.skipped, { "maintainer author": 1 });
+});
+
+test("an item anyone reopened is left alone, and a rate limit stops the run with the rest remaining", async () => {
+  const items = [item(), item({ number: 8 }), item({ number: 9 })];
+  const search = async (query) => (query.includes("is:issue") ? items : []);
+  const closed = [];
+  const reopened = async (i) => {
+    if (i.number === 7) return true;
+    if (i.number === 9) throw Object.assign(new Error("403"), { rateLimited: true });
+    return false;
+  };
+  const summary = await sweep(parseArgs([]), { search, close: async (i) => closed.push(i.number), reopened, log: () => {}, pause: 0 });
+  assert.deepEqual(closed, [8]);
+  assert.deepEqual(summary.skipped, { reopened: 1 });
+  assert.equal(summary.rateLimited, true);
+  assert.equal(summary.remaining, 1);
+  assert.equal(summary.candidates, 2);
+});
+
+test("reopen history comes from state_reason or the item's events", async () => {
+  assert.equal(await wasReopened(item({ state_reason: "reopened" }), async () => assert.fail("no request needed")), true);
+  const answer = (events, status = 200) => async (url) => {
+    assert.match(url, /repos\/micronaut-projects\/micronaut-serialization\/issues\/7\/events/);
+    return { ok: status === 200, status, json: async () => events, text: async () => "limit" };
+  };
+  assert.equal(await wasReopened(item(), answer([{ event: "labeled" }, { event: "reopened" }])), true);
+  assert.equal(await wasReopened(item(), answer([{ event: "labeled" }])), false);
+  await assert.rejects(wasReopened(item(), answer([], 403)), (error) => error.rateLimited === true);
+});
+
+test("the plugin-tool helper is found next to this skill, also under a hashed directory name", () => {
+  const skills = mkdtempSync(path.join(tmpdir(), "skills-"));
+  assert.throws(() => findPluginTool(skills), /--plugin-tool/);
+  const scripts = path.join(skills, "paperclip-plugin-tools--351cbd7e9f", "scripts");
+  mkdirSync(scripts, { recursive: true });
+  writeFileSync(path.join(scripts, "plugin-tool.mjs"), "");
+  assert.equal(findPluginTool(skills), path.join(scripts, "plugin-tool.mjs"));
 });
