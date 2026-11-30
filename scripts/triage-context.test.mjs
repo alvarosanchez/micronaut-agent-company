@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 
 import {
+  compareBranchNames,
   extractLinks,
   parseCommitLog,
   parseGradleProjects,
@@ -150,4 +151,8 @@ test("Gradle project paths follow Micronaut's standardized names", () => {
     { dir: "tests/tck", path: ":tests:tck" },
   ]);
   assert.deepEqual(parseCommitLog("abc1234\tFix it\n"), [{ sha: "abc1234", subject: "Fix it" }]);
+});
+
+test("maintenance branches are ordered by number, so 4.10.x comes after 4.9.x", () => {
+  assert.deepEqual(["4.9.x", "4.10.x", "3.11.x", "4.2.x"].sort(compareBranchNames), ["3.11.x", "4.2.x", "4.9.x", "4.10.x"]);
 });
