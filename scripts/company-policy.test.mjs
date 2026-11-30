@@ -308,3 +308,14 @@ test("the Reviewer converges instead of finding a new blocker on every push", as
   assert.match(reviewer, /On `no_new_changes` or `budget_used`, post no review/);
   assert.match(reviewer, /--mark-reviewed --conclusion <the check's conclusion>/);
 });
+
+test("pull requests target the branch their type: label fits under SemVer", async () => {
+  const review = await read("skills/micronaut-pr-review/SKILL.md");
+  assert.match(review, /`type: enhancement` needs the next minor branch \(or a major\); `type: breaking` needs the next major branch/);
+  assert.match(review, /When that branch does not exist yet, say a maintainer has to create it; never suggest another branch/);
+  const reviewer = await read("agents/reviewer/AGENTS.md");
+  assert.match(reviewer, /Check the target branch against the pull request's `type:` label/);
+  const bugfix = await read("skills/micronaut-bugfix/SKILL.md");
+  assert.match(bugfix, /The fix branch builds a patch release, so it takes no new public API/);
+  assert.match(bugfix, /A new major version, a BOM or Java baseline move/);
+});

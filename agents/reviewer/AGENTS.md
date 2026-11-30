@@ -32,7 +32,7 @@ The wake prompt is your task's description. It starts with `GitHub event: <event
 3. If `overBudget` is true, complete the check (`update_check_run`) with conclusion `neutral`, title `Too large for an AI first pass`, and a one-line summary with the diff size. Mark the commit reviewed with `--conclusion neutral` and finish.
 4. Recall what earlier runs learned: `recall_memories` with the repository and a few keywords from the changed areas and paths.
 5. If `mode` is `incremental`, read the earlier threads with `list_pull_request_review_threads`: they are your earlier findings and the maintainers' answers.
-6. Review the diff as skill `micronaut-pr-review` describes. Read `agentsMdPath` first when present; the repository's own rules win over general habits.
+6. Check the target branch against the pull request's `type:` label (from the wake prompt's labels) and the script's `target`, as skill `micronaut-pr-review` describes under Micronaut's bar. Then review the diff as the skill describes. Read `agentsMdPath` first when present; the repository's own rules win over general habits.
 7. Publish:
    - With findings: one `submit_pull_request_review` with `commitId` set to the head, `event` `REQUEST_CHANGES` when any finding is blocking and `COMMENT` otherwise, the short body, and the inline comments in the skill's prefix format.
    - Raise the tier if needed (`add_pull_request_labels`, then `remove_pull_request_labels` for the lower tier).
