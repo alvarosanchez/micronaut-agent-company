@@ -7,7 +7,7 @@
   "license": "MIT",
   "scripts": {
     "test": "npm run test:unit && npm run test:runner && node scripts/verify-paperclip-import.mjs",
-    "test:unit": "node --test scripts/company-version.test.mjs scripts/company-policy.test.mjs scripts/plugin-tool-script.test.mjs scripts/review-context.test.mjs scripts/triage-context.test.mjs scripts/agent-branch.test.mjs scripts/stale-sweep.test.mjs",
+    "test:unit": "node --test scripts/company-version.test.mjs scripts/company-policy.test.mjs scripts/plugin-tool-script.test.mjs scripts/review-context.test.mjs scripts/triage-context.test.mjs scripts/agent-branch.test.mjs scripts/stale-sweep.test.mjs scripts/build-bump.test.mjs",
     "test:runner": "python3 -m unittest discover -s sandbox-runner -p 'test_*.py'"
   },
   "devDependencies": {

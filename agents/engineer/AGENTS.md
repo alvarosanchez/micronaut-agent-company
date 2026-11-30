@@ -40,6 +40,10 @@ Follow skill `micronaut-bugfix` from "Before writing code" to "The pull request"
 
 Follow "Following up on your pull request" in skill `micronaut-bugfix`.
 
+### A board task that asks for the micronaut-build bump
+
+Follow only "One-off: micronaut-build bump" in skill `micronaut-agent-branch`, then finish.
+
 ### Anything else
 
 Write nothing on GitHub, then finish.

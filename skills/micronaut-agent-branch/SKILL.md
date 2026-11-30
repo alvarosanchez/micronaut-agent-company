@@ -49,3 +49,13 @@ node <plugin-tools>/scripts/plugin-tool.mjs call paperclip-github-plugin:run_in_
 The sandbox runs the branch's pushed head in a fresh machine with no access to anything but Maven repositories, and answers with `status` (`passed`, `failed`, `error`, `timeout`), `failedTests` and `logTail`. If it is still `queued` or `running` after the wait, call `get_sandbox_run` with the `runId`. A full module test run takes 10 minutes or more, so run one test class first and the module's tests once at the end. `error` or `timeout`, or a log that stops before the tests ran (a download, network or certificate failure), is an infrastructure problem, not a test result: never draw a conclusion from it. Hand the issue back with `retry_later` as your skill says, and stop.
 
 Pick the module from the path of the code (`<module>/src/...` → `:<module>:test`, or `:micronaut-<module>:test` when the project names it so; the root `settings.gradle` lists them).
+
+## One-off: micronaut-build bump
+
+Only when a board task asks for it. Álvaro decided on 2026-11-30 to move every public 8.x repository to the current micronaut-build release, one pull request per repository, opened as the App. The script decides; do not read the repositories. Run it as shipped, never a copy you changed:
+
+```bash
+node <skill-directory>/scripts/build-bump.mjs --version <version> --repos micronaut-projects/<name>[,...]
+```
+
+Pass the version and the repositories the task names, at most 40. It skips repositories that already have the branch `cliponaut/micronaut-build-<version>`, are on that version or later, or are on a micronaut-build older than 8. It reads public GitHub anonymously, two requests per repository, so a list of more than 25 can hit the hourly limit: those show as failed, and running the same command an hour later continues. Finish with the summary line `micronaut-build bump: opened <n>, skipped <n>, failed <n>`. Following up on the pull requests is not part of this task.
