@@ -33,9 +33,10 @@ Nothing may wait on nobody, and nobody reads a weekly report, so the Steward tur
 ## What the Engineer does
 
 - Checks out `cliponaut/issue-<issue>` from the fix branch with `skills/micronaut-agent-branch/scripts/agent-branch.mjs` (a blobless clone; no token on the host), continuing on the QA Engineer's branch with its reproduction test, and makes the smallest fix in the module that owns the bug.
-- Pushes through the plugin's `push_branch_files` and tests in the build sandbox (`run_in_sandbox`): the reproduction test, then the module's tests. Never builds or runs repository code on the host.
-- Opens one pull request with `create_pull_request`, in the repository's template with the review declaration filled in, and comments the link on the issue.
-- Follows up only on pull requests the App opened: fixes CI and Sonar failures its change caused, answers reviews, never resolves threads, and hands over to a maintainer after five follow-up pushes.
+- Follows the repository's own `AGENTS.md` within its rules, and stops without a pull request when the fix is risky: several modules, public API, defaults or serialized forms, concurrency or lifecycle, native image without `nativeTest`, several materially different fixes, or unclear intended behaviour.
+- Pushes through the plugin's `push_branch_files` and tests in the build sandbox (`run_in_sandbox`): the reproduction test, then the module's `check` and `japiCmp`, with `nativeTest`, `publishGuide` and other language test suites when the change reaches them. Never builds or runs repository code on the host.
+- Opens one pull request with `create_pull_request`, in the repository's template with the review declaration filled in, comments the link on the issue, requests reviews from the maintainers who know the issue, and adds it to the Platform release boards that will ship it, once.
+- Follows up only on pull requests the App opened: fixes CI and Sonar failures its change caused (a test it calls pre-existing must fail on the base branch in the sandbox too), merges the base when the pull request conflicts, answers reviews, never resolves threads, and hands over to a maintainer after five follow-up pushes.
 
 ## What the QA Engineer does
 
@@ -67,7 +68,7 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
 
 2. In the plugin's settings for the company, choose **GitHub App** access and enter the Cliponaut App's ID and private key.
 3. Under **GitHub events**, generate the webhook secret, then set the App's webhook URL to `https://<paperclip host>/api/plugins/paperclip-github-plugin/webhooks/github` with that secret, and subscribe the App to *Pull request*, *Issue comment*, *Pull request review comment*, *Check suite* and *Workflow run* events.
-4. Add the routes, with each agent's id (the QA routes need plugin 0.22 or newer, the Engineer's 0.24, `approve-fork-ci` 0.31 and the App's *Actions* write permission, `skipPrivateRepositories` 0.32):
+4. Add the routes, with each agent's id (the QA routes need plugin 0.22 or newer, the Engineer's 0.24, `approve-fork-ci` 0.31 and the App's *Actions* write permission, `skipPrivateRepositories` 0.32; the Engineer's base merges need 0.33, its project boards the App's *Projects* organization permission, read and write):
 
    ```json
    [
@@ -181,6 +182,32 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
    The Reviewer's comment routes leave the Engineer's pull requests to the Engineer. A review with inline comments, or a reply in a review thread, arrives as one `pull_request_review` event, so the Engineer needs no route for single review comments. `addLabels` (plugin 0.31) marks maintainers' issues `status: acknowledged` when triage starts, like external issues a maintainer acknowledged. `backlogPerDay` (plugin 0.25) feeds open items that predate the routes a few a day, newest first; the excluded `status:` labels keep issues that were already triaged out of it. The QA and Engineer routes start on the pilot repository; widen `repositories` to `micronaut-projects/*` once the pilot holds. Subscribe the App to *Issues* and *Pull request review* events too. Every route sets `skipPrivateRepositories`: the review and triage scripts and the build sandbox read repositories through anonymous public clones, so they cannot work on private ones. `approve-fork-ci` wakes the Reviewer when a first-time contributor's fork CI waits for approval: it approves the runs when the plugin's fixed gate and its own reading of the diff find nothing that could do harm in CI, and otherwise asks the code owners in one comment.
 
 5. Give each agent a tool-access grant for the plugin tools listed for it in `skills/paperclip-plugin-tools/SKILL.md`, and nothing else.
+6. Mirror the labels into GitHub's issue Type and Status (plugin 0.34) with `githubIssueFieldsByCompanyId`. The labels stay what routes, release notes and agents read; the fields let people filter and plan in GitHub's own views, and no agent spends a run on them:
+
+   ```json
+   {
+     "repositories": ["micronaut-projects/*"],
+     "typeByLabel": {
+       "type: bug": "Bug", "type: regression": "Bug",
+       "type: enhancement": "Feature", "type: improvement": "Feature", "type: breaking": "Feature",
+       "type: docs": "Task", "type: task": "Task", "type: dependency-upgrade": "Task"
+     },
+     "statusByLabel": [
+       { "label": "status: in progress", "status": "In progress" },
+       { "label": "status: pr submitted", "status": "In review" },
+       { "label": "status: awaiting feedback", "status": "Backlog" },
+       { "label": "status: awaiting third-party", "status": "Backlog" },
+       { "label": "status: next major version", "status": "Backlog" },
+       { "label": "status: validated", "status": "Todo" },
+       { "label": "status: awaiting validation", "status": "Todo" },
+       { "label": "status: acknowledged", "status": "Todo" }
+     ],
+     "defaultStatus": "Backlog",
+     "pullRequestStatus": "In review"
+   }
+   ```
+
+   An open pull request that closes the issue moves it to In review; closed issues keep the Done, Not planned or Duplicate status GitHub gives them from the close reason. `type: question` has no Type: questions are answered and closed, not planned.
 6. Install the build sandbox runner (see [Build sandbox runner](#build-sandbox-runner)) and configure it in the plugin config (`sandboxRunnerUrls` and `sandboxRunnerTokenRefs`, plugin 0.24 or newer).
 7. Run `git init -q` in each agent's home (`<instance>/workspaces/<agent id>`) as the Paperclip user. Otherwise Codex's sandbox leaves an empty `.git` placeholder there, and Paperclip refuses to start later runs in that folder (`workspace_git_source_unproven`), such as its follow-up runs and the plugin's retries.
 

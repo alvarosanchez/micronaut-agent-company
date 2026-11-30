@@ -59,7 +59,18 @@ Micronaut's bar, checked on every review:
 - Behavior changes come with tests that fail without the change. Spock specs or JUnit 5 tests next to the existing ones.
 - User-facing changes update `src/main/docs/guide`; new configuration properties are documented and use `@ConfigurationProperties`.
 - No new reflection, classpath scanning or runtime proxies where Micronaut's annotation processing applies; the change keeps working in GraalVM native image.
-- Security: untrusted input reaching deserialization, expression evaluation, file paths, HTTP redirects or logs; secrets in code, logs or test fixtures; GitHub workflows given more permission than they use, or actions not pinned the way the repository pins them.
+- Security. Micronaut runs in front of untrusted requests, so check where data from a request, a message, a file or configuration a user does not control goes:
+  - Deserialization and binding: polymorphic or class-name type information, `@JsonTypeInfo`/`@SerdeImport` widening what can be instantiated, unbounded collections, nesting or sizes.
+  - Expressions and code: evaluated expressions, templates, `Class.forName` or reflection on input, `Runtime.exec`/`ProcessBuilder`, scripting engines.
+  - Files and URLs: path traversal in file paths, static resources or uploads (normalize, then check the root); SSRF from URLs or hosts taken from input; open redirects; XML parsers without XXE protection; ZIP extraction without a size or path check.
+  - HTTP: header or response splitting (CR/LF in headers), CORS that allows credentials with a wildcard or reflected origin, cookies without `Secure`/`HttpOnly`/`SameSite` where the code sets them, request size, timeouts and limits removed or raised.
+  - Authentication and authorization: `@Secured` rules, intercept URL maps, filter order, endpoints (management included) exposed or made non-sensitive by default; token checks (JWT signature, `alg`, expiry, audience, issuer); secrets compared without constant time; `Random` where `SecureRandom` is needed; TLS or hostname verification turned off.
+  - Data exposure: secrets, tokens or personal data in logs, exception messages, `toString()` or test fixtures.
+  - Regular expressions on input that can backtrack catastrophically.
+  - Insecure defaults: a security-relevant default made weaker is a breaking change to flag even when tests pass.
+  - Dependencies: a new dependency or a version known to be vulnerable; new repositories.
+  - CI: GitHub workflows given more permission than they use, `pull_request_target` or `workflow_run` that checks out or runs the pull request's code, `${{ github.event.* }}` interpolated into `run:` scripts, actions not pinned the way the repository pins them.
+  When a finding is an exploitable vulnerability (in the change or one it reveals), say only that it is a possible security issue, where, and that maintainers should look at it privately; never describe how to exploit it in public.
 - Build: no dependency versions outside `gradle/libs.versions.toml`; no `mavenLocal()` or snapshot repositories on release branches.
 
 Severity is `blocking` when merging as is would ship a bug, a vulnerability, a broken API or a missing required test; otherwise `non-blocking`.

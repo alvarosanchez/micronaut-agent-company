@@ -298,7 +298,8 @@ class SbxExecutor:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 return "timeout", None, []
-            command = [self.config["sbx"], "--no-input", "exec", "-e", "JAVA_HOME=/opt/jdk", name, "sh", "-c",
+            command = [self.config["sbx"], "--no-input", "exec", "-e", "JAVA_HOME=/opt/jdk",
+                       "-e", "GRAALVM_HOME=/opt/graalvm", name, "sh", "-c",
                        'cd "$HOME/w" && export PATH="$JAVA_HOME/bin:$PATH" && exec ./gradlew "$@"', "gradle",
                        *gradle_args(spec["tasks"], spec["tests"])]
             proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,

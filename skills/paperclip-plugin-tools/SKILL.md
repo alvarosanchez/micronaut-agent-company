@@ -37,8 +37,10 @@ Tools the agents of this company use, all with `repository` as `owner/repo`. Eac
 | `get_issue`, `list_issue_comments` | The issue, its author's association, labels, assignees and comments | yes | yes | yes | yes |
 | `search_repository_items` | Duplicate candidates; pull requests that already fix an issue | | yes | yes | yes |
 | `update_issue` | Adding or removing `status:` and `closed:` labels, closing with a native reason; the Engineer's `status: in progress` | | yes | yes | yes |
-| `push_branch_files` | Commits on the issue's `cliponaut/issue-<issue>` branch | | yes | yes | |
+| `push_branch_files` | Commits on the issue's `cliponaut/issue-<issue>` branch; the Engineer's merges of the pull request's base (`mergeBranch`) | | yes | yes | |
 | `create_pull_request` | One pull request from `cliponaut/issue-<issue>` | | | yes | |
+| `request_pull_request_reviewers` | Asking the maintainers who know the issue to review the Engineer's new pull request, once | | | yes | |
+| `list_organization_projects`, `add_pull_request_to_project` | Adding the Engineer's new pull request to the Platform release boards, once | | | yes | |
 | `run_in_sandbox`, `get_sandbox_run` | Gradle tasks for a pushed commit in the build sandbox | | yes | yes | |
 | `delete_agent_branch` | Deleting your own `cliponaut/` branch when it is no longer needed (refused while an open pull request uses it) | | yes | yes | |
 | `retry_later` | Handing an issue back to the backlog after an infrastructure failure (at most 3 times per issue) | | yes | yes | |
@@ -51,6 +53,7 @@ Tools the agents of this company use, all with `repository` as `owner/repo`. Eac
 Required first; `?` marks optional ones. `repository` is always `owner/repo`.
 
 - `add_issue_comment`: `repository` string, `body` string, `issueNumber` integer
+- `add_pull_request_to_project`: `repository` string, `pullRequestNumber` integer, `projectId` string (from `list_organization_projects`), or `organization` string with `projectNumber` integer
 - `add_pull_request_labels`: `repository` string, `labels` [string], `pullRequestNumber` integer
 - `approve_pull_request_workflows`: `repository` string, `pullRequestNumber` integer
 - `create_check_run`: `repository` string, `name` string, `text?` string, `title?` string, `status?` queued|in_progress|completed, `headSha?` string, `summary?` string, `conclusion?` success|failure|neutral|cancelled|skipped|timed_out|action_required, `detailsUrl?` string, `externalId?` string, `pullRequestNumber?` integer
@@ -62,13 +65,15 @@ Required first; `?` marks optional ones. `repository` is always `owner/repo`.
 - `get_pull_request`: `repository` string, `pullRequestNumber` integer
 - `get_sandbox_run`: `runId` string, `waitSeconds?` integer
 - `list_issue_comments`: `repository` string, `issueNumber` integer
+- `list_organization_projects`: `organization` string, `query?` string, `includeClosed?` boolean, `limit?` integer
 - `list_pull_request_files`: `repository` string, `pullRequestNumber` integer
 - `list_pull_request_review_threads`: `repository` string, `pullRequestNumber` integer
-- `push_branch_files`: `repository` string, `files` [{path: string, delete?: boolean, content?: string}], `branch` string, `message` string, `baseBranch?` string, `expectedHeadSha?` string
+- `push_branch_files`: `repository` string, `files` [{path: string, delete?: boolean, content?: string}], `branch` string, `message` string, `baseBranch?` string, `expectedHeadSha?` string, `mergeBranch?` string
 - `recall_memories`: `repository` string, `tags?` [string], `limit?` integer, `query?` string
 - `remember_memory`: `repository` string, `topic` string, `content` string, `tags?` [string]
 - `remove_pull_request_labels`: `repository` string, `labels` [string], `pullRequestNumber` integer
 - `reply_to_review_thread`: `body` string, `threadId` string
+- `request_pull_request_reviewers`: `repository` string, `pullRequestNumber` integer, `userReviewers` [string]
 - `requeue_for_agent`: `repository` string, `number` integer, `reason` string, `routeId` string
 - `retry_later`: `repository` string, `reason` string, `issueNumber` integer
 - `run_in_sandbox`: `repository` string, `ref` string, `tasks` [string], `tests?` [string], `waitSeconds?` integer

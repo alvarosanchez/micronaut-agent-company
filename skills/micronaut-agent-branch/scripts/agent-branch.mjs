@@ -20,11 +20,15 @@ const USAGE = `Usage:
   agent-branch.mjs checkout --repo owner/repo --branch cliponaut/<name> [--base <branch>] --dir <worktree>
   agent-branch.mjs files --dir <worktree> --repo owner/repo --branch cliponaut/<name> --message <text> --out <params.json>
                    [--base <branch>]
+  agent-branch.mjs merge --dir <worktree> --repo owner/repo --branch cliponaut/<name> --base <pull request base>
 
 checkout prints {"dir","branch","exists","headSha","base","baseSha"}. When the branch exists the
 worktree is at its head; otherwise at the head of --base, which is then required.
 files writes the push_branch_files parameters for every change since the checkout (expectedHeadSha
 set when the branch exists, baseBranch when it does not) and prints a summary.
+merge merges --base into the checked-out branch without committing and prints the conflicted
+files; after you resolve them, files writes a merge push (mergeBranch, every file the branch
+changes against the base).
 
 Options:
   --remote-url <url>   Clone source (default: https://github.com/<repo>.git)`;
@@ -52,7 +56,7 @@ export function parseArgs(argv) {
       default: throw new Error(`Unknown option ${arg}.\n\n${USAGE}`);
     }
   }
-  if (options.help || !["checkout", "files"].includes(command)) {
+  if (options.help || !["checkout", "files", "merge"].includes(command)) {
     if (!options.help) throw new Error(USAGE);
     return options;
   }
@@ -60,6 +64,7 @@ export function parseArgs(argv) {
   options.branch = assertAgentBranch(options.branch ?? "");
   if (!options.dir) throw new Error("--dir is required.");
   if (options.base !== undefined && !/^[A-Za-z0-9._/-]+$/.test(options.base)) throw new Error("--base is not a branch name.");
+  if (command === "merge" && !options.base) throw new Error("--base is required.");
   if (command === "files") {
     if (!options.message?.trim()) throw new Error("--message is required.");
     if (!options.out) throw new Error("--out is required.");
@@ -126,16 +131,45 @@ export function checkPath(file) {
   }
 }
 
-export async function files(options) {
+async function readState(options) {
   const state = JSON.parse(await readFile(stateFile(options.dir), "utf8"));
   if (state.repo !== options.repo || state.branch !== options.branch) {
     throw new Error(`${options.dir} was checked out for ${state.repo} ${state.branch}, not ${options.repo} ${options.branch}.`);
   }
+  return state;
+}
+
+const CONFLICT_MARKER = /^(<{7}|>{7})( |$)|^={7}$/m;
+
+/**
+ * Merges the pull request's base into the checked-out branch, without committing: the plugin
+ * makes the merge commit. Prints the conflicted files, which you resolve before `files`.
+ */
+export async function merge(options) {
+  const state = await readState(options);
+  if (!state.exists) throw new Error(`${state.branch} does not exist on GitHub yet; there is nothing to merge into.`);
+  if (state.mergeBranch) throw new Error(`A merge of ${state.mergeBranch} is already in progress here.`);
+  const status = await git(["-C", options.dir, "status", "--porcelain"]);
+  if (status.trim()) throw new Error("The worktree has unpushed changes; push them or start from a new checkout.");
+  await git(["-C", options.dir, "fetch", "--quiet", "--no-tags", "--filter=blob:none", "origin", `+refs/heads/${options.base}:refs/remotes/origin/${options.base}`]);
+  const mergeSha = (await git(["-C", options.dir, "rev-parse", `refs/remotes/origin/${options.base}`])).trim();
+  await git(["-C", options.dir, "-c", "user.name=agent", "-c", "user.email=agent@localhost", "merge", "--no-commit", "--no-ff", "--quiet", mergeSha], { allowFailure: true });
+  const conflicted = (await git(["-C", options.dir, "diff", "--name-only", "--diff-filter=U"])).split("\n").filter(Boolean);
+  const next = { ...state, mergeBranch: options.base, mergeSha };
+  await writeFile(stateFile(options.dir), `${JSON.stringify(next, null, 2)}\n`);
+  return { dir: options.dir, branch: state.branch, mergeBranch: options.base, mergeSha, conflicted };
+}
+
+export async function files(options) {
+  const state = await readState(options);
   await git(["-C", options.dir, "add", "--all"]);
-  const changes = parseNameStatus(await git(["-C", options.dir, "diff", "--cached", "--no-renames", "--name-status", "-z", state.baseSha]));
-  if (changes.length === 0) throw new Error("Nothing changed since the checkout.");
+  // A merge push carries every file the branch changes against the merged base, since the plugin
+  // starts the merge commit from the base's tree.
+  const against = state.mergeSha ?? state.baseSha;
+  const changes = parseNameStatus(await git(["-C", options.dir, "diff", "--cached", "--no-renames", "--name-status", "-z", against]));
+  if (changes.length === 0) throw new Error(state.mergeSha ? "The merged branch is the same as the base." : "Nothing changed since the checkout.");
   if (changes.length > MAX_FILES) throw new Error(`${changes.length} files changed; push_branch_files takes at most ${MAX_FILES}. Split the change.`);
-  const binary = new Set((await git(["-C", options.dir, "diff", "--cached", "--no-renames", "--numstat", "-z", state.baseSha]))
+  const binary = new Set((await git(["-C", options.dir, "diff", "--cached", "--no-renames", "--numstat", "-z", against]))
     .split("\0").filter((entry) => entry.startsWith("-\t-\t")).map((entry) => entry.slice(4)));
   const result = [];
   for (const change of changes) {
@@ -149,6 +183,7 @@ export async function files(options) {
     if (content.length > MAX_FILE_BYTES) throw new Error(`${change.path} is larger than ${MAX_FILE_BYTES} bytes.`);
     const text = content.toString("utf8");
     if (Buffer.compare(Buffer.from(text, "utf8"), content) !== 0) throw new Error(`${change.path} is not UTF-8 text.`);
+    if (state.mergeSha && CONFLICT_MARKER.test(text)) throw new Error(`${change.path} still has conflict markers; resolve it first.`);
     result.push({ path: change.path, content: text });
   }
   const params = {
@@ -157,6 +192,7 @@ export async function files(options) {
     message: options.message.trim(),
     files: result,
     ...(state.exists ? { expectedHeadSha: state.headSha } : { baseBranch: state.base }),
+    ...(state.mergeBranch ? { mergeBranch: state.mergeBranch } : {}),
   };
   await writeFile(options.out, `${JSON.stringify(params, null, 2)}\n`);
   return { out: options.out, branch: options.branch, files: result.map((file) => `${file.delete ? "D" : "M"} ${file.path}`) };
@@ -169,7 +205,8 @@ export async function markPushed(dir, commitSha) {
   const fetched = (await git(["-C", dir, "rev-parse", `refs/remotes/origin/${state.branch}`])).trim();
   if (fetched !== commitSha) throw new Error(`${state.branch} is at ${fetched} on GitHub, not ${commitSha}.`);
   await git(["-C", dir, "reset", "--quiet", "--mixed", commitSha]);
-  const next = { ...state, exists: true, headSha: commitSha, base: null, baseSha: commitSha };
+  const { mergeBranch: _mergeBranch, mergeSha: _mergeSha, ...rest } = state;
+  const next = { ...rest, exists: true, headSha: commitSha, base: null, baseSha: commitSha };
   await writeFile(stateFile(dir), `${JSON.stringify(next, null, 2)}\n`);
   return next;
 }
@@ -190,7 +227,8 @@ async function main() {
       console.log(USAGE);
       return;
     }
-    const output = options.command === "checkout" ? await checkout(options) : await files(options);
+    const command = { checkout, files, merge }[options.command];
+    const output = await command(options);
     console.log(JSON.stringify(output, null, 2));
   } catch (error) {
     console.error(error.message);

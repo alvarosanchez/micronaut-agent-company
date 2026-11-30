@@ -319,3 +319,41 @@ test("pull requests target the branch their type: label fits under SemVer", asyn
   assert.match(bugfix, /The fix branch builds a patch release, so it takes no new public API/);
   assert.match(bugfix, /A new major version, a BOM or Java baseline move/);
 });
+
+test("the Engineer stops on risky fixes and proves a failure pre-existing on the base branch", async () => {
+  const skill = await read("skills/micronaut-bugfix/SKILL.md");
+  assert.match(skill, /## When to stop instead of fixing/);
+  for (const risk of [/more than one module/, /serialized form/, /concurrency, thread safety, bean lifecycle/, /GraalVM native image/, /several materially different fixes/, /intended behaviour is unclear/]) {
+    assert.match(skill, risk);
+  }
+  assert.match(skill, /run that test in the sandbox on the base branch's head commit/);
+  assert.match(skill, /When it passes on the base, it is yours to fix/);
+  assert.match(skill, /merge the base into your branch, never rebase/);
+  assert.match(skill, /`:<module>:check`.*`:<module>:japiCmp`/s);
+  assert.match(skill, /`nativeTest` of the module/);
+  assert.match(skill, /with `publishGuide` on the root project/);
+  assert.match(skill, /Read the repository's own `AGENTS.md`/);
+  const branch = await read("skills/micronaut-agent-branch/SKILL.md");
+  assert.match(branch, /agent-branch\.mjs merge --repo/);
+});
+
+test("the Engineer asks maintainers to review and adds release boards once, never after a maintainer's change", async () => {
+  const skill = await read("skills/micronaut-bugfix/SKILL.md");
+  assert.match(skill, /`request_pull_request_reviewers` from the maintainers who know the issue/);
+  assert.match(skill, /Leave out bots, the App and anyone else/);
+  assert.match(skill, /Platform BOM release boards/);
+  assert.match(skill, /each open prerelease board of that same release/);
+  assert.match(skill, /Never add, remove or change reviewers or boards afterwards/);
+  const tools = await read("skills/paperclip-plugin-tools/SKILL.md");
+  for (const tool of ["request_pull_request_reviewers", "list_organization_projects", "add_pull_request_to_project"]) {
+    assert.match(tools, new RegExp("^\\| .*`" + tool + "`.*\\| \\| \\| yes \\| \\|$", "m"), tool);
+  }
+});
+
+test("the Reviewer checks a wide security list and never spells out an exploit", async () => {
+  const skill = await read("skills/micronaut-pr-review/SKILL.md");
+  for (const area of [/path traversal/, /SSRF/, /XXE/, /header or response splitting/, /`@Secured` rules/, /constant time/, /catastrophically/, /`pull_request_target`/]) {
+    assert.match(skill, area);
+  }
+  assert.match(skill, /never describe how to exploit it in public/);
+});
