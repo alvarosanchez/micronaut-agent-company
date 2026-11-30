@@ -24,7 +24,7 @@ It prints one JSON object:
 - `securitySuspect`: the text mentions a vulnerability, an exploit or a CVE.
 - `searchQueries`: up to three queries for `search_repository_items`, to find duplicate candidates.
 - `latestRelease`, `nextPatch`, `fixBranch` (the branch whose `projectVersion` is the next patch of the latest release, where fixes go), `defaultBranch`, `reportedVsLatest` (`latest`, `newer`, `older patch`, `older minor or major`) and `newerReleasesThanReported`.
-- `gradleProjects`: each project of the fix branch's settings file, as `dir` (its folder) and `path` (the Gradle path, such as `:micronaut-serde-api`, after Micronaut's standardized names). Use `path` for sandbox tasks.
+- `gradleProjects`: each project of the fix branch's settings file, as `dir` (its folder) and `path` (the Gradle path after Micronaut's standardized names: `:micronaut-serde-api`, but test suites such as `:test-suite-tck-serde` keep their name). Use `path` for sandbox tasks.
 - `unreleasedCommits`: the commits on `fixBranch` since `latestRelease`, newest first (`sha`, `subject`), or `null` when they could not be read. A fix there is merged but not released yet.
 - `mirror`: a blobless mirror of the repository. Read source with `git --git-dir <mirror> show <branch>:<path>` when the triage needs it, for example to check that an API the reporter names exists.
 

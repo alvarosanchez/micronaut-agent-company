@@ -153,6 +153,32 @@ test("Gradle project paths follow Micronaut's standardized names", () => {
   assert.deepEqual(parseCommitLog("abc1234\tFix it\n"), [{ sha: "abc1234", subject: "Fix it" }]);
 });
 
+test("test suites, micronaut- names and configured prefixes keep their names, as micronaut-build does", () => {
+  const groovy = [
+    "include 'test-suite-tck-serde'",
+    "include 'micronaut-already'",
+    "include 'test-suite-graal:inner'",
+    "include 'legacy'",
+    "project(':legacy').name = 'old-name'",
+    "micronautBuild {",
+    "    useStandardizedProjectNames = true",
+    "    nonStandardProjectNamePrefixes.add('benchmarks')",
+    "}",
+    "include 'benchmarks-jmh'",
+  ].join("\n");
+  assert.deepEqual(parseGradleProjects(groovy), [
+    { dir: "test-suite-tck-serde", path: ":test-suite-tck-serde" },
+    { dir: "micronaut-already", path: ":micronaut-already" },
+    { dir: "test-suite-graal/inner", path: ":test-suite-graal:micronaut-inner" },
+    { dir: "legacy", path: ":micronaut-old-name" },
+    { dir: "benchmarks-jmh", path: ":benchmarks-jmh" },
+  ]);
+  assert.deepEqual(parseGradleProjects("include 'a'\nuseStandardizedProjectNames = true\nnonStandardProjectNamePrefixes.set(['a'])\ninclude 'test-suite'\n"), [
+    { dir: "a", path: ":a" },
+    { dir: "test-suite", path: ":micronaut-test-suite" },
+  ]);
+});
+
 test("maintenance branches are ordered by number, so 4.10.x comes after 4.9.x", () => {
   assert.deepEqual(["4.9.x", "4.10.x", "3.11.x", "4.2.x"].sort(compareBranchNames), ["3.11.x", "4.2.x", "4.9.x", "4.10.x"]);
 });

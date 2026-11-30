@@ -195,15 +195,44 @@ export function releaseFacts(releases, branchVersions, reported) {
  * The Gradle projects a settings file includes, with the path Gradle knows them by. Micronaut's
  * build renames every project to micronaut-<name> when the settings turn on standardized names.
  */
+/** String literals on the settings lines that configure one micronautBuild list property. */
+function settingsPrefixes(text, property, defaults) {
+  let prefixes = [...defaults];
+  for (const line of text.matchAll(new RegExp(`${property}\\b([^\\n]*)`, "g"))) {
+    const values = [...line[1].matchAll(/["']([^"']+)["']/g)].map((match) => match[1]);
+    prefixes = /^\s*(\.set\s*\(|=)/.test(line[1]) ? values : [...prefixes, ...values];
+  }
+  return prefixes;
+}
+
+/**
+ * Gradle paths of the settings file's projects. With `useStandardizedProjectNames`, Micronaut's
+ * build renames each project to `micronaut-<name>` from the root down, except names starting with a
+ * non-standard name prefix (`micronaut-`, `test-suite` by default) and paths starting with a
+ * non-standard path prefix (`:examples:` by default), as micronaut-build's settings plugin does.
+ */
 export function parseGradleProjects(settings) {
   const text = String(settings ?? "");
   const standardized = /useStandardizedProjectNames(\.set\(\s*true\s*\)|\s*=\s*true)/.test(text);
+  const namePrefixes = settingsPrefixes(text, "nonStandardProjectNamePrefixes", ["micronaut-", "test-suite"]);
+  const pathPrefixes = settingsPrefixes(text, "nonStandardProjectPathPrefixes", [":examples:"]);
+  const explicitNames = new Map([...text.matchAll(/project\(\s*["']:?([^"']+)["']\s*\)\.name\s*=\s*["']([^"']+)["']/g)]
+    .map((match) => [match[1], match[2]]));
   const projects = [];
   for (const call of text.matchAll(/^\s*include\s*\(?([^)\n]*)\)?/gm)) {
     for (const name of call[1].matchAll(/["']([^"']+)["']/g)) {
       const segments = name[1].replace(/^:/, "").split(":");
-      const named = standardized ? segments.map((segment) => (segment.startsWith("micronaut-") ? segment : `micronaut-${segment}`)) : segments;
-      projects.push({ dir: segments.join("/"), path: `:${named.join(":")}` });
+      let renamedPath = "";
+      for (let index = 0; index < segments.length; index += 1) {
+        let segment = explicitNames.get(segments.slice(0, index + 1).join(":")) ?? segments[index];
+        const candidatePath = `${renamedPath}:${segment}`;
+        if (standardized && !namePrefixes.some((prefix) => segment.startsWith(prefix))
+          && !pathPrefixes.some((prefix) => candidatePath.startsWith(prefix))) {
+          segment = `micronaut-${segment}`;
+        }
+        renamedPath = `${renamedPath}:${segment}`;
+      }
+      projects.push({ dir: segments.join("/"), path: renamedPath });
     }
   }
   return projects;
