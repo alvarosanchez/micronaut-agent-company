@@ -52,7 +52,7 @@ External authors (author association other than owner, member or collaborator, a
 - Changes requested by a maintainer or the Reviewer, failing checks, or a merge conflict, and no commit or comment from the author for 30 days: comment once (`author-reminder`), politely, with what is missing and that the pull request will be closed in 30 days without an answer.
 - An `author-reminder` comment older than 30 days, with no commit or comment from the author since: comment once (`author-closed`) that it is closed for now and can be reopened with the changes, then close it (`update_pull_request`, `state` `closed`). Change nothing else on it.
 
-Maintainers' pull requests are never closed. When one has had no commit, review or comment for 30 days, comment once (`maintainer-idle`) @-mentioning its author.
+Maintainers' pull requests are never closed, and the Steward never reminds a maintainer about their own idle pull request: they know where it stands.
 
 ## 6. Memory
 
