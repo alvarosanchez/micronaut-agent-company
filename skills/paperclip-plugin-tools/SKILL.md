@@ -30,7 +30,7 @@ Tools the agents of this company use, all with `repository` as `owner/repo`. Eac
 | `list_pull_request_review_threads` | Earlier findings and maintainer answers | yes | | yes | |
 | `reply_to_review_thread` | Answering a review thread on its own pull request | | | yes | |
 | `create_check_run`, `update_check_run` | The `AI first pass` check on the head commit | yes | | | |
-| `submit_pull_request_review` | One review, `COMMENT` or `REQUEST_CHANGES`, with inline comments; approving is refused | yes | | | |
+| `submit_pull_request_review` | One review, `COMMENT`, `REQUEST_CHANGES` or `APPROVE` (needs `commitId`), with inline comments | yes | | | |
 | `add_pull_request_labels`, `remove_pull_request_labels` | Raising a `risk-tier:` label | yes | | | |
 | `approve_pull_request_workflows` | Approving a first-time contributor's held fork CI, behind the plugin's fixed gate | yes | | | |
 | `add_issue_comment` | A comment on a pull request or issue | yes | yes | yes | yes |
@@ -78,7 +78,7 @@ Required first; `?` marks optional ones. `repository` is always `owner/repo`.
 - `retry_later`: `repository` string, `reason` string, `issueNumber` integer
 - `run_in_sandbox`: `repository` string, `ref` string, `tasks` [string], `tests?` [string], `waitSeconds?` integer
 - `search_repository_items`: `repository` string, `query` string, `type?` issue|pull_request|all, `limit?` integer, `state?` open|closed|all, `author?` string, `labels?` [string], `assignee?` string
-- `submit_pull_request_review`: `repository` string, `body` string, `pullRequestNumber` integer, `event?` COMMENT|REQUEST_CHANGES, `comments?` [{body: string, line: integer, path: string, side?: LEFT|RIGHT, startLine?: integer, startSide?: LEFT|RIGHT}], `commitId?` string
+- `submit_pull_request_review`: `repository` string, `body` string, `pullRequestNumber` integer, `event?` COMMENT|REQUEST_CHANGES|APPROVE, `comments?` [{body: string, line: integer, path: string, side?: LEFT|RIGHT, startLine?: integer, startSide?: LEFT|RIGHT}], `commitId?` string
 - `update_check_run`: `repository` string, `checkRunId` integer, `text?` string, `title?` string, `status?` queued|in_progress|completed, `summary?` string, `conclusion?` success|failure|neutral|cancelled|skipped|timed_out|action_required, `detailsUrl?` string, `externalId?` string
 - `update_issue`: `repository` string, `issueNumber` integer, `body?` string, `state?` open|closed, `title?` string, `addLabels?` [string], `setLabels?` [string], `stateReason?` completed|not_planned|duplicate|reopened, `addAssignees?` [string], `removeLabels?` [string], `setAssignees?` [string], `milestoneNumber?` integer|null, `removeAssignees?` [string], `duplicateIssueNumber?` integer
 - `update_pull_request`: `repository` string, `pullRequestNumber` integer, `base?` string, `body?` string, `state?` open|closed, `title?` string, `labels?` [string], `isDraft?` boolean
