@@ -66,13 +66,14 @@ test("the Reviewer approves held fork CI only behind the plugin gate and its own
   assert.match(readme, /"id": "approve-fork-ci",\n\s+"event": "ci_approval_requested",\n\s+"agentId": "<reviewer agent id>"/);
 });
 
-test("the Reviewer never approves, merges or resolves threads", async () => {
+test("the Reviewer approves only a reviewed commit with nothing blocking, and never merges or resolves threads", async () => {
   const { body } = frontmatter(await read("agents/reviewer/AGENTS.md"));
-  assert.match(body, /Never approve a pull request, merge it, push to it, close it, or resolve a review thread/);
-  assert.doesNotMatch(body, /event[^\n]*APPROVE/, "APPROVE is never a review event");
+  assert.match(body, /Never merge a pull request, push to it, close it, or resolve a review thread/);
+  assert.match(body, /`event` is `REQUEST_CHANGES` when any finding is blocking, `APPROVE` otherwise, including when there are no findings at all/);
+  assert.match(body, /`submit_pull_request_review` with `commitId` set to the head/);
   const skill = await read("skills/micronaut-pr-review/SKILL.md");
-  assert.match(skill, /Use `REQUEST_CHANGES` when any finding is blocking, `COMMENT` otherwise/);
-  assert.match(skill, /never an approval/);
+  assert.match(skill, /Use `REQUEST_CHANGES` when any finding is blocking, `APPROVE` otherwise/);
+  assert.match(skill, /Always set `commitId` to the reviewed head/);
 });
 
 test("the Reviewer reviews each commit once and stops on stale or repeated wakes", async () => {

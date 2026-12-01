@@ -6,7 +6,7 @@ license: MIT
 
 # Micronaut PR first-pass review
 
-The first pass catches what a Micronaut maintainer would otherwise have to point out, so that human review starts from a clean pull request. It is a review, never an approval.
+The first pass catches what a Micronaut maintainer would otherwise have to point out, so that human review starts from a clean pull request. When it finds nothing blocking it approves the commit it reviewed, so a T0 change can merge on that approval; T1 and T2 changes still need a maintainer's approval.
 
 ## Prepare the context (script, no model)
 
@@ -91,7 +91,7 @@ For example: `blocking · correctness · api: getValue() now returns null when t
 - In an incremental review, raise earlier findings again only if the new commits did not address them.
 - Converge: a follow-up review blocks only on code the new commits changed, or on an earlier blocking finding they did not address. Something you notice in code you already reviewed and did not flag then is `non-blocking` at most; you had your chance on it, and a new blocker each round keeps a pull request in a loop.
 
-The review body is three lines at most: the tier, the counts (`2 blocking, 3 non-blocking`), and one sentence on the overall state. Use `REQUEST_CHANGES` when any finding is blocking, `COMMENT` otherwise. With no findings at all, post no review; the check summary says it is clean.
+The review body is three lines at most: the tier, the counts (`2 blocking, 3 non-blocking`), and one sentence on the overall state. Use `REQUEST_CHANGES` when any finding is blocking, `APPROVE` otherwise, including when there are no findings at all (body: the tier and `0 blocking, 0 non-blocking`). Always set `commitId` to the reviewed head.
 
 ## The tier
 
