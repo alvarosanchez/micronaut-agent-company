@@ -4,8 +4,12 @@
 // token) and acts only through the GitHub plugin's tools, so every comment and closure comes from
 // the Cliponaut App. No model reads the items: the rules below decide. Closed items drop out of the
 // search, so running it again continues where it stopped.
+//
+// Anonymous requests only see public organization membership: a member who keeps it private shows as
+// CONTRIBUTOR or NONE. So the maintainers come from a file (--maintainers) listing every organization
+// member's login, which the board keeps outside this public repository.
 import { execFile } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -36,12 +40,15 @@ export const PULL_REQUEST_COMMENT = [
 ].join("\n");
 
 const USAGE = `Usage:
-  stale-sweep.mjs [--repo micronaut-projects/<name>] [--before YYYY-MM-DD] [--limit N] [--dry-run] [--plugin-tool <path>]
+  stale-sweep.mjs --maintainers <file> [--repo micronaut-projects/<name>] [--before YYYY-MM-DD] [--limit N] [--dry-run] [--plugin-tool <path>]
 
 Lists open issues and pull requests not updated since --before (default: two years ago) and, unless
 --dry-run, comments, labels "${STALE_LABEL}" and "${CLOSED_LABEL}" and closes each, at most --limit
 (default 40) per run. Items anyone ever reopened are left alone; that check reads each item's events
 anonymously (60 requests an hour), so a run that hits the limit stops with "rateLimited" in its summary.
+--maintainers is required: a file with one GitHub login per line (blank lines and # comments ignored)
+of every micronaut-projects member, private members included, and any other account whose items must
+never be closed. Their items are left alone, whatever GitHub's anonymous author_association says.
 --plugin-tool defaults to scripts/plugin-tool.mjs of the paperclip-plugin-tools skill installed next to
 this one. Prints one JSON line per item and a summary.`;
 
@@ -62,15 +69,24 @@ export function parseArgs(argv, now = new Date()) {
       case "--before": options.before = value(); break;
       case "--limit": options.limit = Number(value()); break;
       case "--dry-run": options.dryRun = true; break;
+      case "--maintainers": options.maintainers = value(); break;
       case "--plugin-tool": options.pluginTool = value(); break;
       case "--help": case "-h": options.help = true; break;
       default: throw new Error(`Unknown option ${arg}.\n\n${USAGE}`);
     }
   }
+  if (!options.help && !options.maintainers) throw new Error(`--maintainers is required: anonymous GitHub data hides private organization members.\n\n${USAGE}`);
   if (options.repo && !/^micronaut-projects\/[a-z0-9_.-]+$/.test(options.repo)) throw new Error("--repo must be micronaut-projects/<name>.");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(options.before)) throw new Error("--before must be YYYY-MM-DD.");
   if (!Number.isInteger(options.limit) || options.limit < 1 || options.limit > 200) throw new Error("--limit must be 1 to 200.");
   return options;
+}
+
+/** Logins from a maintainers file, lowercase. Refuses an empty list, which would protect nobody. */
+export function parseMaintainers(text) {
+  const logins = new Set(text.split(/\r?\n/).map((line) => line.replace(/#.*/, "").trim().toLowerCase()).filter(Boolean));
+  if (logins.size === 0) throw new Error("The maintainers file lists no logins.");
+  return logins;
 }
 
 export function searchQuery(options, kind) {
@@ -79,10 +95,11 @@ export function searchQuery(options, kind) {
 }
 
 /** Why an item is left alone, or undefined when it is stale and may be closed. */
-export function skipReason(item) {
+export function skipReason(item, maintainers = new Set()) {
   if (item.state !== "open") return "not open";
   if (item.user?.type === "Bot" || /\[bot\]$/.test(item.user?.login ?? "")) return "bot author";
   if (MAINTAINER_ASSOCIATIONS.has(String(item.author_association ?? "").toUpperCase())) return "maintainer author";
+  if (maintainers.has(String(item.user?.login ?? "").toLowerCase())) return "maintainer author";
   if ((item.assignees ?? []).length > 0 || item.assignee) return "assigned";
   const labels = (item.labels ?? []).map((label) => String(label.name ?? label).toLowerCase());
   const protectedLabel = labels.find((label) => PROTECTED_LABELS.has(label));
@@ -171,7 +188,7 @@ export async function sweep(options, { search = searchAll, close = closeItem, re
     items.push(...await search(searchQuery(options, kind)));
   }
   for (const item of items) {
-    const reason = skipReason(item);
+    const reason = skipReason(item, options.maintainerLogins);
     if (reason) {
       skip(reason);
       continue;
@@ -225,6 +242,7 @@ async function main() {
       console.log(USAGE);
       return;
     }
+    options.maintainerLogins = parseMaintainers(readFileSync(options.maintainers, "utf8"));
     if (options.pluginTool) pluginTool = path.resolve(options.pluginTool);
     else if (!options.dryRun) pluginTool = findPluginTool();
     const summary = await sweep(options);

@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { closeItem, findPluginTool, parseArgs, searchQuery, skipReason, sweep, wasReopened } from "../skills/micronaut-steward/scripts/stale-sweep.mjs";
+import { closeItem, findPluginTool, parseArgs, parseMaintainers, searchQuery, skipReason, sweep, wasReopened } from "../skills/micronaut-steward/scripts/stale-sweep.mjs";
+
+const M = ["--maintainers", "maintainers.txt"];
 
 const item = (overrides = {}) => ({
   number: 7, state: "open", html_url: "https://github.com/micronaut-projects/micronaut-serialization/issues/7",
@@ -13,12 +15,12 @@ const item = (overrides = {}) => ({
 });
 
 test("defaults: two years back, 40 items a run, serialization or the whole organization", () => {
-  const options = parseArgs([], new Date("2026-11-30T10:00:00Z"));
+  const options = parseArgs(M, new Date("2026-11-30T10:00:00Z"));
   assert.equal(options.before, "2024-11-30");
   assert.equal(options.limit, 40);
   assert.equal(searchQuery(options, "issue"), "org:micronaut-projects is:issue is:open is:public archived:false updated:<2024-11-30");
-  assert.match(searchQuery(parseArgs(["--repo", "micronaut-projects/micronaut-serialization"]), "pr"), /^repo:micronaut-projects\/micronaut-serialization is:pr/);
-  assert.throws(() => parseArgs(["--repo", "other/repo"]), /micronaut-projects/);
+  assert.match(searchQuery(parseArgs([...M, "--repo", "micronaut-projects/micronaut-serialization"]), "pr"), /^repo:micronaut-projects\/micronaut-serialization is:pr/);
+  assert.throws(() => parseArgs([...M, "--repo", "other/repo"]), /micronaut-projects/);
 });
 
 test("maintainers', bots', assigned and acknowledged items are left alone", () => {
@@ -29,6 +31,17 @@ test("maintainers', bots', assigned and acknowledged items are left alone", () =
   assert.equal(skipReason(item({ assignees: [{ login: "x" }] })), "assigned");
   assert.equal(skipReason(item({ labels: [{ name: "status: validated" }] })), "label status: validated");
   assert.equal(skipReason(item({ state: "closed" })), "not open");
+});
+
+test("the maintainers file is required and protects private members the anonymous association misses", () => {
+  assert.throws(() => parseArgs([]), /--maintainers is required/);
+  assert.equal(parseArgs(["--help"]).help, true);
+  const maintainers = parseMaintainers("# org members\nGraemeRocher\n\nmicronaut-build  # release account\n");
+  assert.deepEqual([...maintainers], ["graemerocher", "micronaut-build"]);
+  assert.throws(() => parseMaintainers("# nobody\n"), /no logins/);
+  assert.equal(skipReason(item({ author_association: "CONTRIBUTOR", user: { login: "graemerocher", type: "User" } }), maintainers), "maintainer author");
+  assert.equal(skipReason(item({ user: { login: "micronaut-build", type: "User" } }), maintainers), "maintainer author");
+  assert.equal(skipReason(item(), maintainers), undefined);
 });
 
 test("an issue is commented on, then labelled and closed as not planned; a pull request is closed through its own tool", async () => {
@@ -49,10 +62,10 @@ test("a dry run closes nothing, and a run stops at its limit and reports what re
   const search = async (query) => (query.includes("is:issue") ? items : []);
   const closed = [];
   const reopened = async () => false;
-  const dry = await sweep({ ...parseArgs(["--dry-run"]) }, { search, close: async (i) => closed.push(i.number), reopened, log: () => {}, pause: 0 });
+  const dry = await sweep({ ...parseArgs([...M, "--dry-run"]) }, { search, close: async (i) => closed.push(i.number), reopened, log: () => {}, pause: 0 });
   assert.deepEqual(closed, []);
   assert.equal(dry.candidates, 2);
-  const real = await sweep({ ...parseArgs(["--limit", "1"]) }, { search, close: async (i) => closed.push(i.number), reopened, log: () => {}, pause: 0 });
+  const real = await sweep({ ...parseArgs([...M, "--limit", "1"]) }, { search, close: async (i) => closed.push(i.number), reopened, log: () => {}, pause: 0 });
   assert.deepEqual(closed, [7]);
   assert.equal(real.remaining, 1);
   assert.deepEqual(real.skipped, { "maintainer author": 1 });
@@ -67,7 +80,7 @@ test("an item anyone reopened is left alone, and a rate limit stops the run with
     if (i.number === 9) throw Object.assign(new Error("403"), { rateLimited: true });
     return false;
   };
-  const summary = await sweep(parseArgs([]), { search, close: async (i) => closed.push(i.number), reopened, log: () => {}, pause: 0 });
+  const summary = await sweep(parseArgs(M), { search, close: async (i) => closed.push(i.number), reopened, log: () => {}, pause: 0 });
   assert.deepEqual(closed, [8]);
   assert.deepEqual(summary.skipped, { reopened: 1 });
   assert.equal(summary.rateLimited, true);
