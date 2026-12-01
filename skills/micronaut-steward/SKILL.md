@@ -56,13 +56,13 @@ Maintainers' pull requests are never closed, and the Steward never reminds a mai
 
 ## One-off: stale sweep
 
-Only when your task asks for the stale sweep, and instead of the weekly pass. It closes open issues and external pull requests in public repositories with no activity for two years, as Álvaro decided on 2026-11-30. It skips maintainers' items, bots' items, assigned items, items anyone ever reopened, and anything `status: acknowledged`, `status: validated` or `status: in progress`. Each item gets one comment, `status: stale` and `closed: stale`, and is closed (issues as not planned). The script decides; do not read the items. Run it as shipped, never a copy you changed; if it fails in a way a rerun does not fix, finish with the failure in the summary.
+Only when your task asks for the stale sweep, and instead of the weekly pass. It closes open issues and external pull requests in public repositories with no activity for two years, as Álvaro decided on 2026-11-30. It skips maintainers' items (every organization member, from the maintainers file the task names, since GitHub hides private members from the script's anonymous reads), bots' items, assigned items, items anyone ever reopened, and anything `status: acknowledged`, `status: validated` or `status: in progress`. Each item gets one comment, `status: stale` and `closed: stale`, and is closed (issues as not planned). The script decides; do not read the items. Run it as shipped, never a copy you changed; if it fails in a way a rerun does not fix, finish with the failure in the summary.
 
 ```bash
-node <skill-directory>/scripts/stale-sweep.mjs [--repo micronaut-projects/<name>] --limit 40
+node <skill-directory>/scripts/stale-sweep.mjs --maintainers <file> [--repo micronaut-projects/<name>] --limit 40
 ```
 
-Run it with the `--repo` the task names, or without one for the whole organization. Repeat until its summary shows `remaining` 0, at most 10 times in one run. Closed items drop out of the search, so a rerun continues where the last one stopped. When its summary shows `rateLimited` true, stop rerunning: the reopen check reads GitHub anonymously, 60 requests an hour, and the board reruns the task later. When it exits with `2`, some items failed: run it once more. Then finish with the summary line `Stale sweep: closed <n>, failed <n>, remaining <n>` (add `, rate limited` when it was).
+Pass `--maintainers` the file path the task names. When the task names none, do not run the sweep: finish with `Stale sweep: not run, no maintainers file`. Run it with the `--repo` the task names, or without one for the whole organization. Repeat until its summary shows `remaining` 0, at most 10 times in one run. Closed items drop out of the search, so a rerun continues where the last one stopped. When its summary shows `rateLimited` true, stop rerunning: the reopen check reads GitHub anonymously, 60 requests an hour, and the board reruns the task later. When it exits with `2`, some items failed: run it once more. Then finish with the summary line `Stale sweep: closed <n>, failed <n>, remaining <n>` (add `, rate limited` when it was).
 
 ## 6. Memory
 
