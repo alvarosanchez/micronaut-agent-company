@@ -16,7 +16,7 @@ Versions 1 to 3 ran a feature-delivery pipeline on synced Paperclip issues. Vers
 | --- | --- | --- | --- |
 | Reviewer | `codex_local`, `cli` engine, `gpt-6.2-astra`, high effort | CI finished on an open, non-draft human pull request; a comment that mentions the App | One review with inline findings, the `AI first pass` check, a raised `risk-tier:` label |
 | QA Engineer | `codex_local`, `cli` engine, `gpt-6.2-sol`, medium effort | A `type:` label from the issue-type workflow on a maintainer's issue; `status: acknowledged` from a maintainer on an external issue; the reporter's reply on an issue awaiting feedback | One triage comment, `status:` and `closed:` labels, closing questions, duplicates and already-fixed reports, a failing reproduction test on `cliponaut/issue-<issue>` |
-| Engineer | `codex_local`, `cli` engine, `gpt-6.2-sol`, high effort | `status: validated` on an issue; CI, reviews and comments on its own pull requests | Commits on `cliponaut/issue-<issue>`, one pull request to the fix branch, replies to reviews |
+| Engineer | `claude_local`, `cli` engine, `claude-opus-5-5`, medium effort, confined to its workspace and the review cache | `status: validated` on an issue; CI, reviews and comments on its own pull requests | Commits on `cliponaut/issue-<issue>`, one pull request to the fix branch, replies to reviews |
 | Steward | `codex_local`, `cli` engine, `gpt-6.2-sol`, medium effort | The `weekly-steward-report` routine, Mondays 08:00 Europe/Madrid | Closes abandoned feedback requests and external pull requests, requeues stalled agent work once, reminds the person a stalled item waits on |
 
 All run one at a time (`maxConcurrentRuns: 1`).

@@ -42,17 +42,17 @@ agents:
         maxConcurrentRuns: 1
   engineer:
     adapter:
-      type: codex_local
+      type: claude_local
       config:
         engine: cli
-        command: codex
-        model: gpt-6.2-sol
-        modelReasoningEffort: high
-        dangerouslyBypassApprovalsAndSandbox: false
-        extraArgs:
-          - --skip-git-repo-check
-          - -c
-          - sandbox_workspace_write.writable_roots=["/paperclip/.cache"]
+        command: claude
+        model: claude-opus-5-5
+        effort: medium
+        dangerouslySkipPermissions: true
+        filesystemScope: workspace
+        filesystemExtraPaths:
+          - path: /paperclip/.cache
+            access: rw
         timeoutSec: 3600
         graceSec: 20
     runtime:
