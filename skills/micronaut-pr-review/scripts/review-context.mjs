@@ -278,6 +278,18 @@ async function chooseRange(gitDir, options, head, mergeBase) {
 }
 
 /**
+ * Whether the pull request's patch against its base (what GitHub shows, three-dot) is byte for
+ * byte the same at `head` as it was at the last reviewed commit.
+ */
+async function samePullRequestPatch(gitDir, options, reviewed, head, mergeBase) {
+  if (!reviewed) return false;
+  const reviewedBase = (await git(gitDir, ["merge-base", `refs/base/${options.base}`, reviewed], { allowFailure: true }))?.trim();
+  if (!reviewedBase) return false;
+  const patch = (from, to) => git(gitDir, ["diff", "--no-color", "--no-ext-diff", "--no-renames", "--unified=3", from, to]);
+  return (await patch(reviewedBase, reviewed)) === (await patch(mergeBase, head));
+}
+
+/**
  * Splits a unified diff into parts of at most `maxChars`, only between files, so each part holds
  * whole files. A single file larger than `maxChars` becomes a part of its own.
  */
@@ -319,13 +331,21 @@ export async function prepareReviewContext(options) {
   }
 
   const mergeBase = (await git(gitDir, ["merge-base", `refs/base/${options.base}`, head])).trim();
-  const range = await chooseRange(gitDir, options, head, mergeBase);
-  const files = parseNumstat(await git(gitDir, ["diff", "--numstat", "-z", "--no-renames", range.from, head]))
+  let range = await chooseRange(gitDir, options, head, mergeBase);
+  const changedFiles = async (from) => parseNumstat(await git(gitDir, ["diff", "--numstat", "-z", "--no-renames", from, head]))
     .map((file) => ({ ...file, area: classifyPath(file.path) }));
-  const excludedPaths = files.filter((file) => file.area === "generated").map((file) => file.path);
+  let files = await changedFiles(range.from);
   if (range.mode === "incremental" && files.length === 0) {
-    return { status: "no_new_changes", ...base, from: range.from, previousConclusion: state.conclusion ?? null, reviews: state.reviews };
+    // Nothing new, but a base branch merged in can still shift the pull request's own patch
+    // (hunk headers, context). The review policy carries a review over only to a byte-identical
+    // patch, so skip only then; otherwise review the whole pull request again.
+    if (await samePullRequestPatch(gitDir, options, state.head, head, mergeBase)) {
+      return { status: "no_new_changes", ...base, from: range.from, previousConclusion: state.conclusion ?? null, reviews: state.reviews };
+    }
+    range = { mode: "full", from: mergeBase, note: "the base branch merged in since the last review changed this pull request's own patch" };
+    files = await changedFiles(range.from);
   }
+  const excludedPaths = files.filter((file) => file.area === "generated").map((file) => file.path);
 
   const diff = excludedPaths.length === files.length
     ? ""

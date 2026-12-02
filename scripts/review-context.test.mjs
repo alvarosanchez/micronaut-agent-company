@@ -163,6 +163,41 @@ test("falls back to the full diff after a force push, and leaves a merged base b
   assert.deepEqual(afterMerge.files.map((file) => file.path), ["src/main/java/io/micronaut/Bar.java"], "neither the base branch's change nor reviewed code is reviewed again");
 });
 
+test("a base merge that shifts the pull request's own patch gets a fresh review instead of a skip", async () => {
+  const fixture = createOrigin();
+  const lines = Array.from({ length: 20 }, (_, index) => `  int f${index};`);
+  const big = (body) => `class Big {\n${body.join("\n")}\n}\n`;
+  sh(fixture.work, "checkout", "--quiet", "4.9.x");
+  write(fixture.work, "src/main/java/io/micronaut/Big.java", big(lines));
+  sh(fixture.work, "add", ".");
+  sh(fixture.work, "commit", "--quiet", "-m", "base adds Big");
+  sh(fixture.work, "push", "--quiet", "origin", "4.9.x");
+  sh(fixture.work, "checkout", "--quiet", "fix");
+  sh(fixture.work, "merge", "--quiet", "--no-edit", "4.9.x");
+  const edited = lines.map((line, index) => (index === 15 ? "  long f15;" : line));
+  const reviewed = fixture.commit({ "src/main/java/io/micronaut/Big.java": big(edited) }, "change f15");
+  assert.equal((await prepareReviewContext(optionsFor(fixture))).status, "ready");
+  await markReviewed(parseArgs([
+    "--mark-reviewed", "--repo", "micronaut-projects/micronaut-core", "--pr", "7", "--head", reviewed,
+    "--state-dir", path.join(fixture.root, "state"), "--conclusion", "success",
+  ]));
+
+  sh(fixture.work, "checkout", "--quiet", "4.9.x");
+  write(fixture.work, "src/main/java/io/micronaut/Big.java", `// header\n${big(lines)}`);
+  sh(fixture.work, "add", ".");
+  sh(fixture.work, "commit", "--quiet", "-m", "base adds a header to Big");
+  sh(fixture.work, "push", "--quiet", "origin", "4.9.x");
+  sh(fixture.work, "checkout", "--quiet", "fix");
+  sh(fixture.work, "merge", "--quiet", "--no-edit", "4.9.x");
+  sh(fixture.work, "push", "--quiet", "--force", "origin", "HEAD:refs/pull/7/head");
+
+  const shifted = await prepareReviewContext(optionsFor(fixture));
+  assert.equal(shifted.status, "ready", "the policy would not carry the old review over, so the Reviewer must review again");
+  assert.equal(shifted.mode, "full");
+  assert.match(shifted.note, /changed this pull request's own patch/);
+  assert.deepEqual(shifted.files.map((file) => file.path), ["src/main/java/io/micronaut/Big.java"]);
+});
+
 test("a pull request gets at most four reviews unless a maintainer asks for a fresh one", async () => {
   const fixture = createOrigin();
   const state = path.join(fixture.root, "state");
