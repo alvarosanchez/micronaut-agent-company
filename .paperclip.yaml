@@ -52,6 +52,10 @@ agents:
         effort: medium
         dangerouslySkipPermissions: true
         filesystemScope: workspace
+        # Skill links in the prompt bundle point here; the sandbox doesn't mount them otherwise.
+        filesystemExtraPaths:
+          - path: /paperclip/instances/default/skills
+            access: ro
         timeoutSec: 3600
         graceSec: 20
     runtime:
