@@ -112,12 +112,17 @@ test("the check is named \"AI first pass\" everywhere", async () => {
   assert.match(await read("README.md"), /`AI first pass`/);
 });
 
-test("every agent runs one at a time in Codex's own sandbox", async () => {
+test("every agent runs one at a time in a sandbox", async () => {
   const paperclip = YAML.parse(await read(".paperclip.yaml"));
   for (const [slug, agent] of Object.entries(paperclip.agents)) {
     assert.equal(agent.runtime.heartbeat.maxConcurrentRuns, 1, `${slug} runs one at a time to save credits`);
-    assert.equal(agent.adapter.config.dangerouslyBypassApprovalsAndSandbox, false, slug);
     assert.equal(agent.adapter.config.engine, "cli", slug);
+    if (agent.adapter.type === "codex_local") {
+      assert.equal(agent.adapter.config.dangerouslyBypassApprovalsAndSandbox, false, `${slug} stays in Codex's own sandbox`);
+    } else {
+      assert.equal(agent.adapter.type, "claude_local", slug);
+      assert.equal(agent.adapter.config.filesystemScope, "workspace", `${slug} skips prompts only inside Paperclip's workspace sandbox`);
+    }
   }
 });
 
@@ -222,14 +227,18 @@ test("the QA Engineer reproduces only in the sandbox, on its own repro branch", 
   assert.match(skill, /`status: validated` \(only after a reproduction failed as reported/);
 });
 
-test("the Engineer fixes on gpt-6.2-sol at high effort with the bugfix, branch and tool skills", async () => {
+test("the Engineer fixes on Claude Opus 5.5 at medium effort, confined to its workspace, with the bugfix, branch and tool skills", async () => {
   const paperclip = YAML.parse(await read(".paperclip.yaml"));
   const adapter = paperclip.agents.engineer.adapter;
-  assert.equal(adapter.config.model, "gpt-6.2-sol");
-  assert.equal(adapter.config.modelReasoningEffort, "high");
+  assert.equal(adapter.type, "claude_local");
+  assert.equal(adapter.config.engine, "cli");
+  assert.equal(adapter.config.model, "claude-opus-5-5");
+  assert.equal(adapter.config.effort, "medium");
+  assert.equal(adapter.config.filesystemScope, "workspace");
+  assert.deepEqual(adapter.config.filesystemExtraPaths, [{ path: "/paperclip/.cache", access: "rw" }]);
   const { data, body } = frontmatter(await read("agents/engineer/AGENTS.md"));
   assert.deepEqual(data.skills, ["micronaut-bugfix", "micronaut-agent-branch", "paperclip-plugin-tools"]);
-  assert.match(body, /You run on `gpt-6.2-sol`; pass that as `llmModel`/);
+  assert.match(body, /You run on `claude-opus-5-5`; pass that as `llmModel`/);
 });
 
 test("the Engineer never runs code on the host, merges, resolves threads or weakens tests", async () => {
