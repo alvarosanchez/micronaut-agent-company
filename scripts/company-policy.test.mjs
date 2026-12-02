@@ -105,11 +105,19 @@ test("findings use the fixed prefix that KPI scripts count", async () => {
   }
 });
 
-test("the check is named \"AI first pass\" everywhere", async () => {
+test("the Reviewer's verdict is its review, and the \"AI review\" check only on the App's own pull requests", async () => {
   const { body } = frontmatter(await read("agents/reviewer/AGENTS.md"));
-  assert.match(body, /`create_check_run` with `name: "AI first pass"`/);
-  assert.match(await read("COMPANY.md"), /`AI first pass` check/);
-  assert.match(await read("README.md"), /`AI first pass`/);
+  assert.match(body, /On your own pull request only, create the check: `create_check_run` with `name: "AI review"`/);
+  assert.match(body, /on everyone else's, your review is the verdict and you create no check/);
+  assert.match(body, /On your own, `event` is `COMMENT`/);
+  assert.match(body, /`AI review could not finish: <reason>`/);
+  assert.match(await read("COMPANY.md"), /`AI review` check/);
+  const readme = await read("README.md");
+  assert.match(readme, /`AI review`/);
+  assert.match(readme, /"id": "ai-review-own",[^}]*"ownPullRequestsOnly": true/s);
+  for (const file of ["agents/reviewer/AGENTS.md", "COMPANY.md", "README.md", "skills/micronaut-pr-review/SKILL.md", "skills/paperclip-plugin-tools/SKILL.md", "package.json"]) {
+    assert.doesNotMatch(await read(file), /first.pass/i, `${file} no longer says "first pass"`);
+  }
 });
 
 test("every agent runs one at a time in a sandbox", async () => {
@@ -316,7 +324,7 @@ test("the Reviewer reviews a large pull request part by part and never skips it 
   assert.match(skill, /Review every part in order/);
   assert.match(reviewer, /review it part by part/);
   for (const text of [skill, reviewer, await read("README.md")]) {
-    assert.doesNotMatch(text, /Too large for an AI first pass|overBudget/);
+    assert.doesNotMatch(text, /Too large for an AI|overBudget/);
   }
 });
 
@@ -327,7 +335,7 @@ test("the Reviewer converges instead of finding a new blocker on every push", as
   assert.match(skill, /`status: "budget_used"`/);
   const reviewer = await read("agents/reviewer/AGENTS.md");
   assert.match(reviewer, /On `no_new_changes` or `budget_used`, post no review/);
-  assert.match(reviewer, /--mark-reviewed --conclusion <the check's conclusion>/);
+  assert.match(reviewer, /--mark-reviewed --conclusion <verdict>/);
 });
 
 test("pull requests target the branch their type: label fits under SemVer", async () => {

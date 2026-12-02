@@ -1,12 +1,12 @@
 ---
 name: micronaut-pr-review
-description: AI first-pass review of a Micronaut pull request. Prepares the diff with a script, reviews it against Micronaut's bar, and publishes one GitHub review plus the "AI first pass" check through the GitHub plugin tools.
+description: AI review of a Micronaut pull request. Prepares the diff with a script, reviews it against Micronaut's bar, and publishes one GitHub review (plus the "AI review" check on the App's own pull requests) through the GitHub plugin tools.
 license: MIT
 ---
 
-# Micronaut PR first-pass review
+# Micronaut PR AI review
 
-The first pass catches what a Micronaut maintainer would otherwise have to point out, so that human review starts from a clean pull request. When it finds nothing blocking it approves the commit it reviewed, so a T0 change can merge on that approval; T1 and T2 changes still need a maintainer's approval.
+The AI review catches what a Micronaut maintainer would otherwise have to point out, so that human review starts from a clean pull request. When it finds nothing blocking it approves the commit it reviewed, so a T0 change can merge on that approval; T1 and T2 changes still need a maintainer's approval. GitHub does not let the App approve its own pull requests, so on those the `AI review` check carries the same verdict: `success` approves, `failure` blocks.
 
 ## Prepare the context (script, no model)
 
@@ -21,7 +21,7 @@ It keeps a blobless mirror of the public repository on this host and prints one 
 
 - `status: "stale"`: the pull request has a newer commit than the wake named. Stop; the newer commit wakes you again.
 - `status: "already_reviewed"`: this commit was reviewed before. Stop.
-- `status: "no_new_changes"`: the commits since your last review only merge the base branch in. Post no review; the check carries `previousConclusion` over (see the Reviewer's steps).
+- `status: "no_new_changes"`: the commits since your last review only merge the base branch in, and the pull request's own patch is byte for byte what you reviewed. When a merge changed that patch, the script returns `ready` in `full` mode instead, because the review policy carries a review over only to an identical patch. Post no review; on the App's own pull requests the check carries `previousConclusion` over (see the Reviewer's steps).
 - `status: "budget_used"`: the pull request already had its reviews (`reviews`). Post no review, so a long pull request does not loop; only a maintainer's mention starts another, with `--full`.
 - `status: "ready"`: review `diffPath`. `mode` is `incremental` when the diff holds only the change since your last review of this pull request, with any base branch merged in since left out, `full` otherwise (`note` says why). `files` lists every changed file with its `area` (`main`, `tests`, `docs`, `build`, `ci`, `other`, `generated`); `generated` files (lock files, Gradle wrapper, verification metadata, generated sources) are listed but left out of the diff. `agentsMdPath`, when present, holds the repository's own `AGENTS.md` rules.
 - `target`: what the base branch releases. `kind` is `patch`, `minor` or `major` when its `projectVersion` is the next patch, minor or major of `latestRelease`, `unreleased` when nothing was released yet (it takes what a major takes), `other` otherwise (an older maintenance line, or a version the script cannot place). `allowedTypes` are the `type:` labels that release can take.
@@ -36,7 +36,7 @@ git --git-dir <mirror> show <head>:<path>
 After publishing, record the reviewed commit so the next run reviews only what changed:
 
 ```bash
-node <skill-directory>/scripts/review-context.mjs --mark-reviewed --repo <owner/repo> --pr <number> --head <full head sha> --conclusion <the check's conclusion>
+node <skill-directory>/scripts/review-context.mjs --mark-reviewed --repo <owner/repo> --pr <number> --head <full head sha> --conclusion <success|failure>
 ```
 
 ## What to look for
