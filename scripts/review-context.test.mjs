@@ -13,6 +13,7 @@ import {
   markReviewed,
   parseArgs,
   prepareReviewContext,
+  splitDiff,
 } from "../skills/micronaut-pr-review/scripts/review-context.mjs";
 
 function sh(cwd, ...args) {
@@ -106,7 +107,7 @@ test("prepares the full diff first, then only the change since the last review",
   assert.match(diff, /int x;/);
   assert.doesNotMatch(diff, /verification-metadata/, "generated files stay out of the diff");
   assert.match(await readFile(full.agentsMdPath, "utf8"), /No wildcard imports/);
-  assert.equal(full.overBudget, false);
+  assert.equal(full.diffParts, undefined, "a small diff is one part");
 
   await markReviewed(parseArgs([
     "--mark-reviewed", "--repo", "micronaut-projects/micronaut-core", "--pr", "7", "--head", first,
@@ -122,9 +123,10 @@ test("prepares the full diff first, then only the change since the last review",
   assert.equal(incremental.from, first);
   assert.deepEqual(incremental.files.map((file) => file.path), ["src/main/java/io/micronaut/Bar.java"]);
 
-  const forced = await prepareReviewContext(optionsFor(fixture, ["--full", "--budget", "1000"]));
+  const forced = await prepareReviewContext(optionsFor(fixture, ["--full", "--part-chars", "1000"]));
   assert.equal(forced.mode, "full");
   assert.equal(forced.files.length, 4);
+  assert.equal(forced.overBudget, undefined, "no pull request is skipped for its size");
 });
 
 test("falls back to the full diff after a force push, and leaves a merged base branch out", async () => {
@@ -192,4 +194,18 @@ test("the base branch is classified by the release its projectVersion builds", (
   assert.ok(classifyTarget("4.10.0-SNAPSHOT", latest).allowedTypes.includes("type: enhancement"));
   assert.ok(!classifyTarget("4.10.0-SNAPSHOT", latest).allowedTypes.includes("type: breaking"));
   assert.ok(classifyTarget("5.0.0-SNAPSHOT", latest).allowedTypes.includes("type: breaking"));
+});
+
+test("a large diff is split between files into parts, and none is dropped", () => {
+  const file = (name, size) => `diff --git a/${name} b/${name}\n--- a/${name}\n+++ b/${name}\n@@ -0,0 +1 @@\n+${"x".repeat(size)}\n`;
+  const diff = file("A.java", 600) + file("B.java", 600) + file("C.java", 2500) + file("D.java", 100);
+  const parts = splitDiff(diff, 1500);
+  assert.equal(parts.join(""), diff, "the parts hold the whole diff");
+  assert.deepEqual(parts.map((part) => part.match(/^diff --git a\/(\S+)/gm).map((line) => line.slice(13))), [
+    ["A.java", "B.java"],
+    ["C.java"],
+    ["D.java"],
+  ]);
+  assert.deepEqual(splitDiff("small", 1500), ["small"]);
+  assert.deepEqual(splitDiff("", 1500), []);
 });

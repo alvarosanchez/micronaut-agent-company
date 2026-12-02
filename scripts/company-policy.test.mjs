@@ -310,6 +310,16 @@ test("the Steward turns every stalled item into an action with a named owner, on
   assert.match(tools, /\| `requeue_for_agent` \| [^|]+ \| \| \| \| yes \|/);
 });
 
+test("the Reviewer reviews a large pull request part by part and never skips it for its size", async () => {
+  const skill = await read("skills/micronaut-pr-review/SKILL.md");
+  const reviewer = await read("agents/reviewer/AGENTS.md");
+  assert.match(skill, /Review every part in order/);
+  assert.match(reviewer, /review it part by part/);
+  for (const text of [skill, reviewer, await read("README.md")]) {
+    assert.doesNotMatch(text, /Too large for an AI first pass|overBudget/);
+  }
+});
+
 test("the Reviewer converges instead of finding a new blocker on every push", async () => {
   const skill = await read("skills/micronaut-pr-review/SKILL.md");
   assert.match(skill, /a follow-up review blocks only on code the new commits changed, or on an earlier blocking finding they did not address/);
