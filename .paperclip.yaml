@@ -43,6 +43,8 @@ agents:
   engineer:
     adapter:
       type: claude_local
+      # Paperclip Runner rejects filesystemScope; the legacy runner runs the Bubblewrap workspace sandbox.
+      runner: legacy
       config:
         engine: cli
         command: claude

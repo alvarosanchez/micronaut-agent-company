@@ -122,6 +122,7 @@ test("every agent runs one at a time in a sandbox", async () => {
     } else {
       assert.equal(agent.adapter.type, "claude_local", slug);
       assert.equal(agent.adapter.config.filesystemScope, "workspace", `${slug} skips prompts only inside Paperclip's workspace sandbox`);
+      assert.equal(agent.adapter.runner, "legacy", `${slug} needs the legacy runner, because Paperclip Runner rejects filesystemScope`);
     }
   }
 });
