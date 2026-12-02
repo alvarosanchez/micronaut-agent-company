@@ -29,7 +29,7 @@ Tools the agents of this company use, all with `repository` as `owner/repo`. Eac
 | `list_pull_request_files`, `get_pull_request_checks` | Changed files; check runs and their results | | | yes | yes |
 | `list_pull_request_review_threads` | Earlier findings and maintainer answers | yes | | yes | |
 | `reply_to_review_thread` | Answering a review thread on its own pull request | | | yes | |
-| `create_check_run`, `update_check_run` | The `AI first pass` check on the head commit | yes | | | |
+| `create_check_run`, `update_check_run` | The `AI review` check on the head of the App's own pull requests | yes | | | |
 | `submit_pull_request_review` | One review, `COMMENT`, `REQUEST_CHANGES` or `APPROVE` (needs `commitId`), with inline comments | yes | | | |
 | `add_pull_request_labels`, `remove_pull_request_labels` | Raising a `risk-tier:` label | yes | | | |
 | `approve_pull_request_workflows` | Approving a first-time contributor's held fork CI, behind the plugin's fixed gate | yes | | | |

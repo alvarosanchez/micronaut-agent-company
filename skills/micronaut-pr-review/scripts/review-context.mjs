@@ -49,7 +49,7 @@ Options:
   --part-chars <n>     Largest diff part in characters (default 120000); the diff is split at file boundaries
   --full               Ignore the last reviewed commit and the review count, and prepare the whole
                        pull request diff (a maintainer asked for a fresh review)
-  --conclusion <c>     With --mark-reviewed: the conclusion the AI first pass check got
+  --conclusion <c>     With --mark-reviewed: the review's verdict (success, failure or neutral)
   --no-new-changes     With --mark-reviewed: the commit brought nothing new; the review count stays
 
 Prints one JSON object. "status" is "ready", "stale" (the pull request has a newer head than --head),

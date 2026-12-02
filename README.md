@@ -1,6 +1,6 @@
 # Micronaut Agent Company
 
-An importable [Paperclip](https://paperclip.ing) company that gives every human pull request in the `micronaut-projects` GitHub organization an AI first pass before maintainers review it, and triages incoming issues.
+An importable [Paperclip](https://paperclip.ing) company that gives every pull request in the `micronaut-projects` GitHub organization an AI review before maintainers review it, and triages incoming issues.
 
 Version 4 is event-driven. GitHub is the system of record and Paperclip only runs agents:
 
@@ -14,7 +14,7 @@ Versions 1 to 3 ran a feature-delivery pipeline on synced Paperclip issues. Vers
 
 | Agent | Adapter | Wakes for | Writes to GitHub |
 | --- | --- | --- | --- |
-| Reviewer | `codex_local`, `cli` engine, `gpt-6.2-astra`, high effort | CI finished on an open, non-draft human pull request; a comment that mentions the App | One review with inline findings, the `AI first pass` check, a raised `risk-tier:` label |
+| Reviewer | `codex_local`, `cli` engine, `gpt-6.2-astra`, high effort | CI finished on an open, non-draft human pull request; a comment that mentions the App | One review with inline findings, the `AI review` check on the App's own pull requests, a raised `risk-tier:` label |
 | QA Engineer | `codex_local`, `cli` engine, `gpt-6.2-sol`, medium effort | A `type:` label from the issue-type workflow on a maintainer's issue; `status: acknowledged` from a maintainer on an external issue; the reporter's reply on an issue awaiting feedback | One triage comment, `status:` and `closed:` labels, closing questions, duplicates and already-fixed reports, a failing reproduction test on `cliponaut/issue-<issue>` |
 | Engineer | `claude_local`, `cli` engine, `claude-opus-5-5`, medium effort, confined to its workspace and the review cache | `status: validated` on an issue; CI, reviews and comments on its own pull requests | Commits on `cliponaut/issue-<issue>`, one pull request to the fix branch, replies to reviews |
 | Steward | `codex_local`, `cli` engine, `gpt-6.2-sol`, medium effort | The `weekly-steward-report` routine, Mondays 08:00 Europe/Madrid | Closes abandoned feedback requests and external pull requests, requeues stalled agent work once, reminds the person a stalled item waits on |
@@ -48,8 +48,8 @@ Nothing may wait on nobody, and nobody reads a weekly report, so the Steward tur
 
 - Runs `skills/micronaut-pr-review/scripts/review-context.mjs`, which keeps a blobless mirror of the repository on the host and writes the diff to review: only the change since the last reviewed commit when that is safe, without lock files, the Gradle wrapper or generated sources, and split between files into parts that each fit one read when it is large. No model tokens are spent on this.
 - Reviews against Micronaut's bar (binary compatibility on patch and minor branches, tests, docs, compile-time over reflection, GraalVM, security, build hygiene) and the repository's own `AGENTS.md`.
-- Posts one review on the head commit: `REQUEST_CHANGES` when a finding is blocking, `APPROVE` otherwise (plugin 0.35 or newer). Each inline comment starts with `<blocking|non-blocking> · <category> · <area>:` so scripts can count findings by the four KPI categories (correctness, design, clarification, style).
-- Completes the `AI first pass` check: `failure` while a blocking finding is open, `success` otherwise, and reviews large pull requests part by part instead of skipping them.
+- Posts one review on the head commit: `REQUEST_CHANGES` when a finding is blocking, `APPROVE` otherwise (plugin 0.35 or newer). On the App's own pull requests, which GitHub does not let it approve, the review is a comment and the verdict goes in the `AI review` check instead. Each inline comment starts with `<blocking|non-blocking> · <category> · <area>:` so scripts can count findings by the four KPI categories (correctness, design, clarification, style).
+- On the App's own pull requests, completes the `AI review` check: `failure` while a blocking finding is open, `success` otherwise. The review policy counts a passing check there as the AI approval, so a T0 fix can merge after CI. Reviews large pull requests part by part instead of skipping them.
 - May raise a `risk-tier:` label, never lower it. Approves only the commit it reviewed, with nothing blocking; never merges or resolves threads.
 - Recalls and saves short notes in the company memory the plugin provides (`recall_memories`, `remember_memory`), so repository conventions and explained false positives carry over between runs.
 
@@ -73,13 +73,22 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
    ```json
    [
      {
-       "id": "first-pass",
+       "id": "ai-review",
        "event": "ci_completed",
        "agentId": "<reviewer agent id>",
        "skipPrivateRepositories": true,
        "repositories": ["micronaut-projects/*"],
        "excludedAuthors": ["micronaut-build"],
        "backlogPerDay": 3
+     },
+     {
+       "id": "ai-review-own",
+       "event": "ci_completed",
+       "agentId": "<reviewer agent id>",
+       "skipPrivateRepositories": true,
+       "repositories": ["micronaut-projects/*"],
+       "excludedAuthors": ["micronaut-build"],
+       "ownPullRequestsOnly": true
      },
      {
        "id": "approve-fork-ci",

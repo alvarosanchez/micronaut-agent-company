@@ -3,7 +3,7 @@
   "version": "4.0.45",
   "nextVersion": "4.0.46",
   "private": true,
-  "description": "Event-driven Paperclip company for AI first-pass review, issue triage and bug fixes in Micronaut repositories.",
+  "description": "Event-driven Paperclip company for AI review, issue triage and bug fixes in Micronaut repositories.",
   "license": "MIT",
   "scripts": {
     "test": "npm run test:unit && npm run test:runner && node scripts/verify-paperclip-import.mjs",
