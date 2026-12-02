@@ -236,7 +236,7 @@ test("the Engineer fixes on Claude Opus 5.5 at medium effort, confined to its wo
   assert.equal(adapter.config.model, "claude-opus-5-5");
   assert.equal(adapter.config.effort, "medium");
   assert.equal(adapter.config.filesystemScope, "workspace");
-  assert.deepEqual(adapter.config.filesystemExtraPaths, [{ path: "/paperclip/.cache", access: "rw" }]);
+  assert.equal(adapter.config.filesystemExtraPaths, undefined, "Paperclip only allows writable paths inside the workspace");
   const { data, body } = frontmatter(await read("agents/engineer/AGENTS.md"));
   assert.deepEqual(data.skills, ["micronaut-bugfix", "micronaut-agent-branch", "paperclip-plugin-tools"]);
   assert.match(body, /You run on `claude-opus-5-5`; pass that as `llmModel`/);

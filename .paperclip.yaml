@@ -52,9 +52,6 @@ agents:
         effort: medium
         dangerouslySkipPermissions: true
         filesystemScope: workspace
-        filesystemExtraPaths:
-          - path: /paperclip/.cache
-            access: rw
         timeoutSec: 3600
         graceSec: 20
     runtime:
