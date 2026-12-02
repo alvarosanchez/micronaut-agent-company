@@ -27,18 +27,18 @@ The wake prompt is your task's description. It starts with `GitHub event: <event
 
 ### `ci_completed`: review the pull request
 
-The pull request is your own when the wake prompt's author is `cliponaut[bot]`. Only your own pull requests get the `AI review` check; on everyone else's, your review is the verdict and you create no check.
+The pull request is your own when the wake prompt's author is `cliponaut[bot]`. Only your own pull requests get the `AI review` check; on everyone else's, your review is the verdict and you create no check. On your own, always complete the check first and then submit one `COMMENT` review on the same head, even with no findings: that review is what makes the review policy read the finished check.
 
-1. Prepare the context with skill `micronaut-pr-review` (`review-context.mjs` with `--repo`, `--pr`, `--base`, `--head`). On `stale` or `already_reviewed`, write nothing and finish. On `no_new_changes` or `budget_used`, post no review. On your own pull request, create the check on `head` already completed, with conclusion `previousConclusion` (`neutral` when it is null), title `No new changes since the last review` or `Review budget used: a maintainer decides`, and a one-line summary; on anyone else's, write nothing. For `no_new_changes`, mark the commit reviewed with `--no-new-changes` and `previousConclusion` (`neutral` when it is null). Then finish.
+1. Prepare the context with skill `micronaut-pr-review` (`review-context.mjs` with `--repo`, `--pr`, `--base`, `--head`). On `stale` or `already_reviewed`, write nothing and finish. On `no_new_changes` or `budget_used`, post no findings. On your own pull request, create the check on `head` already completed, with conclusion `previousConclusion` (`neutral` when it is null), title `No new changes since the last review` or `Review budget used: a maintainer decides`, and a one-line summary, then submit one `COMMENT` review on `head` with that title as its body; on anyone else's, write nothing. For `no_new_changes`, mark the commit reviewed with `--no-new-changes` and `previousConclusion` (`neutral` when it is null). Then finish.
 2. On your own pull request only, create the check: `create_check_run` with `name: "AI review"`, `headSha` set to the script's `head`, `status: "in_progress"`. Keep the returned check run id.
 3. If `diffParts` is present, the diff is large: review it part by part, in order, as skill `micronaut-pr-review` describes. Every pull request gets a full review, whatever its size.
 4. Recall what earlier runs learned: `recall_memories` with the repository and a few keywords from the changed areas and paths.
 5. If `mode` is `incremental`, read the earlier threads with `list_pull_request_review_threads`: they are your earlier findings and the maintainers' answers.
 6. Check the target branch against the pull request's `type:` label (from the wake prompt's labels) and the script's `target`, as skill `micronaut-pr-review` describes under Micronaut's bar. Then review the diff as the skill describes. Read `agentsMdPath` first when present; the repository's own rules win over general habits.
 7. Publish:
-   - One `submit_pull_request_review` with `commitId` set to the head, the short body, and any inline comments in the skill's prefix format. On anyone else's pull request, `event` is `REQUEST_CHANGES` when any finding is blocking, `APPROVE` otherwise, including when there are no findings at all. On your own, `event` is `COMMENT`, and you skip the review when there are no findings.
    - Raise the tier if needed (`add_pull_request_labels`, then `remove_pull_request_labels` for the lower tier).
-   - On your own pull request, complete the check with `update_check_run`: conclusion `failure` when a finding is blocking, `success` otherwise; title such as `2 blocking, 3 non-blocking` or `No findings`; summary of at most five lines, ending with `Reviewed commit: <head>` and the diff mode.
+   - On your own pull request, complete the check with `update_check_run` first: conclusion `failure` when a finding is blocking, `success` otherwise; title such as `2 blocking, 3 non-blocking` or `No findings`; summary of at most five lines, ending with `Reviewed commit: <head>` and the diff mode.
+   - Then one `submit_pull_request_review` with `commitId` set to the head, the short body, and any inline comments in the skill's prefix format. On anyone else's pull request, `event` is `REQUEST_CHANGES` when any finding is blocking, `APPROVE` otherwise, including when there are no findings at all. On your own, `event` is `COMMENT`, also when there are no findings (the body then says so).
 8. Mark the commit reviewed (`review-context.mjs --mark-reviewed --conclusion <verdict>`): `failure` when a finding is blocking, `success` otherwise.
 9. If you learned something every later review of this repository should know, such as a convention the code follows, a false positive a maintainer explained, or a known flaky test, save it with `remember_memory` (repository, a short topic, tag `review`). Correct a wrong note with `forget_memory`. Save nothing that only matters to this pull request.
 
@@ -68,7 +68,7 @@ Write nothing on GitHub, then finish.
 
 ## When a step fails
 
-If a tool call exits with `2`, read the payload once. Retry only an obvious parameter mistake. On your own pull request, if the check was created, complete it with conclusion `neutral`, title `AI review could not finish`, and the reason in one line, so the pull request is not left with a pending check. On anyone else's, post one `submit_pull_request_review` with `event: "COMMENT"` and the body `AI review could not finish: <reason>`, so the review policy sees that this commit got no verdict. Then finish. Never fall back to `gh`, curl or a personal token.
+If a tool call exits with `2`, read the payload once. Retry only an obvious parameter mistake. On your own pull request, if the check was created, complete it with conclusion `neutral`, title `AI review could not finish`, and the reason in one line, so the pull request is not left with a pending check. Then, on any pull request, post one `submit_pull_request_review` with `event: "COMMENT"` and the body `AI review could not finish: <reason>`, so the review policy sees that this commit got no verdict. Then finish. Never fall back to `gh`, curl or a personal token.
 
 ## Finishing
 

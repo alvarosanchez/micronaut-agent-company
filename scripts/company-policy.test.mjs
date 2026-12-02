@@ -109,7 +109,10 @@ test("the Reviewer's verdict is its review, and the \"AI review\" check only on 
   const { body } = frontmatter(await read("agents/reviewer/AGENTS.md"));
   assert.match(body, /On your own pull request only, create the check: `create_check_run` with `name: "AI review"`/);
   assert.match(body, /on everyone else's, your review is the verdict and you create no check/);
-  assert.match(body, /On your own, `event` is `COMMENT`/);
+  assert.match(body, /On your own, `event` is `COMMENT`, also when there are no findings/);
+  assert.match(body, /always complete the check first and then submit one `COMMENT` review on the same head/);
+  assert.ok(body.indexOf("complete the check with `update_check_run` first") < body.indexOf("Then one `submit_pull_request_review`"), "the check is finished before the review that re-runs the policy");
+  assert.match(body, /then submit one `COMMENT` review on `head` with that title as its body/);
   assert.match(body, /`AI review could not finish: <reason>`/);
   assert.match(await read("COMPANY.md"), /`AI review` check/);
   const readme = await read("README.md");
@@ -334,7 +337,7 @@ test("the Reviewer converges instead of finding a new blocker on every push", as
   assert.match(skill, /`status: "no_new_changes"`/);
   assert.match(skill, /`status: "budget_used"`/);
   const reviewer = await read("agents/reviewer/AGENTS.md");
-  assert.match(reviewer, /On `no_new_changes` or `budget_used`, post no review/);
+  assert.match(reviewer, /On `no_new_changes` or `budget_used`, post no findings/);
   assert.match(reviewer, /--mark-reviewed --conclusion <verdict>/);
 });
 
