@@ -2,7 +2,7 @@
 // Prepares what the Reviewer reads for one pull request, with no model call and no GitHub token:
 // a blobless mirror of the public repository, the diff to review (only the change since the last
 // reviewed commit when that is safe), lock files and generated files left out, a per-file area
-// summary and a size check against a fixed budget. `--mark-reviewed` records the reviewed head so
+// summary, and the diff split into parts that each fit one read. `--mark-reviewed` records the reviewed head so
 // the next run reviews only what changed after it.
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -14,7 +14,11 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 
-export const DEFAULT_BUDGET_CHARS = 120_000;
+/**
+ * Largest diff part, in characters. It bounds how much of the diff the Reviewer reads at once so a
+ * large pull request is reviewed part by part within the model's context window; it never skips one.
+ */
+export const DEFAULT_PART_CHARS = 120_000;
 export const AGENTS_MD_MAX_CHARS = 20_000;
 /** Reviews of one pull request after which only a mention (`--full`) starts another. */
 export const MAX_REVIEWS_PER_PULL_REQUEST = 4;
@@ -36,13 +40,14 @@ export const EXCLUDED_PATH_PATTERNS = [
 ];
 
 const USAGE = `Usage:
-  review-context.mjs --repo owner/repo --pr <number> --base <branch> [--head <sha>] [--budget <chars>]
+  review-context.mjs --repo owner/repo --pr <number> --base <branch> [--head <sha>] [--part-chars <chars>]
   review-context.mjs --mark-reviewed --repo owner/repo --pr <number> --head <sha> --conclusion <success|failure|neutral>
 
 Options:
   --state-dir <dir>    Mirror and state location (default: $MICRONAUT_REVIEW_STATE_DIR or ~/.cache/micronaut-pr-review)
   --remote-url <url>   Clone source (default: https://github.com/<repo>.git)
-  --full               Ignore the last reviewed commit and the review budget, and prepare the whole
+  --part-chars <n>     Largest diff part in characters (default 120000); the diff is split at file boundaries
+  --full               Ignore the last reviewed commit and the review count, and prepare the whole
                        pull request diff (a maintainer asked for a fresh review)
   --conclusion <c>     With --mark-reviewed: the conclusion the AI first pass check got
   --no-new-changes     With --mark-reviewed: the commit brought nothing new; the review count stays
@@ -53,7 +58,7 @@ only merge the base branch in) or "budget_used" (the pull request had its review
 starts another).`;
 
 export function parseArgs(argv) {
-  const options = { budget: DEFAULT_BUDGET_CHARS, full: false, markReviewed: false };
+  const options = { partChars: DEFAULT_PART_CHARS, full: false, markReviewed: false };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     const value = () => {
@@ -69,7 +74,7 @@ export function parseArgs(argv) {
       case "--pr": options.pr = Number(value()); break;
       case "--base": options.base = value(); break;
       case "--head": options.head = value().toLowerCase(); break;
-      case "--budget": options.budget = Number(value()); break;
+      case "--part-chars": options.partChars = Number(value()); break;
       case "--state-dir": options.stateDir = value(); break;
       case "--remote-url": options.remoteUrl = value(); break;
       case "--full": options.full = true; break;
@@ -102,8 +107,8 @@ export function parseArgs(argv) {
   } else if (!/^[A-Za-z0-9._\/-]+$/.test(options.base ?? "") || options.base.includes("..")) {
     throw new Error("--base must be the pull request's base branch name.");
   }
-  if (!Number.isFinite(options.budget) || options.budget < 1000) {
-    throw new Error("--budget must be at least 1000 characters.");
+  if (!Number.isFinite(options.partChars) || options.partChars < 1000) {
+    throw new Error("--part-chars must be at least 1000 characters.");
   }
   options.stateDir = path.resolve(
     options.stateDir ?? process.env.MICRONAUT_REVIEW_STATE_DIR ?? path.join(os.homedir(), ".cache", "micronaut-pr-review"),
@@ -272,6 +277,26 @@ async function chooseRange(gitDir, options, head, mergeBase) {
   return { mode: "incremental", from: tree, note: "the base branch was merged in since the last review; its changes are left out" };
 }
 
+/**
+ * Splits a unified diff into parts of at most `maxChars`, only between files, so each part holds
+ * whole files. A single file larger than `maxChars` becomes a part of its own.
+ */
+export function splitDiff(diff, maxChars) {
+  if (diff.length <= maxChars) return diff ? [diff] : [];
+  const files = diff.split(/(?=^diff --git )/m).filter(Boolean);
+  const parts = [];
+  let current = "";
+  for (const file of files) {
+    if (current && current.length + file.length > maxChars) {
+      parts.push(current);
+      current = "";
+    }
+    current += file;
+  }
+  if (current) parts.push(current);
+  return parts;
+}
+
 export async function prepareReviewContext(options) {
   const gitDir = await ensureMirror(options);
   await fetchRefs(gitDir, options);
@@ -314,6 +339,15 @@ export async function prepareReviewContext(options) {
   const stem = `${options.repo.replace("/", "__")}__${options.pr}__${head.slice(0, 12)}`;
   const diffPath = path.join(outDir, `${stem}.diff`);
   await writeFile(diffPath, diff, "utf8");
+  const parts = splitDiff(diff, options.partChars);
+  const diffParts = [];
+  if (parts.length > 1) {
+    for (const [index, part] of parts.entries()) {
+      const partPath = path.join(outDir, `${stem}.part${index + 1}.diff`);
+      await writeFile(partPath, part, "utf8");
+      diffParts.push(partPath);
+    }
+  }
 
   let agentsMdPath;
   const agentsMd = await git(gitDir, ["show", `${head}:AGENTS.md`], { allowFailure: true });
@@ -356,8 +390,7 @@ export async function prepareReviewContext(options) {
     areas,
     diffPath,
     diffChars: diff.length,
-    budgetChars: options.budget,
-    overBudget: diff.length > options.budget,
+    ...(diffParts.length > 0 ? { diffParts } : {}),
     ...(agentsMdPath ? { agentsMdPath } : {}),
   };
 }

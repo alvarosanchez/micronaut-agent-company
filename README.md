@@ -46,10 +46,10 @@ Nothing may wait on nobody, and nobody reads a weekly report, so the Steward tur
 
 ## What the Reviewer does
 
-- Runs `skills/micronaut-pr-review/scripts/review-context.mjs`, which keeps a blobless mirror of the repository on the host and writes the diff to review: only the change since the last reviewed commit when that is safe, without lock files, the Gradle wrapper or generated sources, and checked against a size budget. No model tokens are spent on this.
+- Runs `skills/micronaut-pr-review/scripts/review-context.mjs`, which keeps a blobless mirror of the repository on the host and writes the diff to review: only the change since the last reviewed commit when that is safe, without lock files, the Gradle wrapper or generated sources, and split between files into parts that each fit one read when it is large. No model tokens are spent on this.
 - Reviews against Micronaut's bar (binary compatibility on patch and minor branches, tests, docs, compile-time over reflection, GraalVM, security, build hygiene) and the repository's own `AGENTS.md`.
 - Posts one review on the head commit: `REQUEST_CHANGES` when a finding is blocking, `APPROVE` otherwise (plugin 0.35 or newer). Each inline comment starts with `<blocking|non-blocking> · <category> · <area>:` so scripts can count findings by the four KPI categories (correctness, design, clarification, style).
-- Completes the `AI first pass` check: `failure` while a blocking finding is open, `success` otherwise, `neutral` when the pull request is too large for one pass.
+- Completes the `AI first pass` check: `failure` while a blocking finding is open, `success` otherwise, and reviews large pull requests part by part instead of skipping them.
 - May raise a `risk-tier:` label, never lower it. Approves only the commit it reviewed, with nothing blocking; never merges or resolves threads.
 - Recalls and saves short notes in the company memory the plugin provides (`recall_memories`, `remember_memory`), so repository conventions and explained false positives carry over between runs.
 
