@@ -381,17 +381,15 @@ test("the Engineer asks maintainers to review and adds release boards once, neve
   assert.match(skill, /Never add, remove or change reviewers or boards afterwards/);
   const tools = await read("skills/paperclip-plugin-tools/SKILL.md");
   for (const tool of ["request_pull_request_reviewers", "list_organization_projects", "add_pull_request_to_project"]) {
-    const engineerOnly = tool !== "request_pull_request_reviewers";
-    assert.match(tools, new RegExp("^\\| .*`" + tool + "`.*\\| " + (engineerOnly ? "" : "yes ") + "\\| \\| yes \\| \\|$", "m"), tool);
+    assert.match(tools, new RegExp("^\\| .*`" + tool + "`.*\\| \\| \\| yes \\| \\|$", "m"), tool);
   }
 });
 
-test("the Reviewer requests the reviewers team on T1 and T2 fork pull requests nobody reviews yet", async () => {
+test("the Reviewer never requests reviewers: the template's request-reviewers workflow does", async () => {
   const agent = await read("agents/reviewer/AGENTS.md");
-  assert.match(agent, /If you approved, ask the maintainers as "Fork pull requests" below describes/);
-  assert.match(agent, /`teamReviewers: \["reviewers"\]` only when all of these hold: `fromFork` is true, its labels include `risk-tier: T1` or `risk-tier: T2`, `requestedReviewers` and `requestedTeams` are both empty, and `approvedBy` is empty/);
-  assert.match(agent, /Never do it after `REQUEST_CHANGES`, on `risk-tier: T0`, or on a pull request from the same repository/);
-  assert.match(agent, /Then ask the maintainers as "Fork pull requests" describes, and finish/);
+  assert.doesNotMatch(agent, /request_pull_request_reviewers/);
+  const tools = await read("skills/paperclip-plugin-tools/SKILL.md");
+  assert.match(tools, /^\| `request_pull_request_reviewers` \|.*\| \| \| yes \| \|$/m);
 });
 
 test("the Reviewer checks a wide security list and never spells out an exploit", async () => {
