@@ -39,7 +39,7 @@ Tools the agents of this company use, all with `repository` as `owner/repo`. Eac
 | `update_issue` | Adding or removing `status:` and `closed:` labels, closing with a native reason; the Engineer's `status: in progress` | | yes | yes | yes |
 | `push_branch_files` | Commits on the issue's `cliponaut/issue-<issue>` branch; the Engineer's merges of the pull request's base (`mergeBranch`) | | yes | yes | |
 | `create_pull_request` | One pull request from `cliponaut/issue-<issue>` | | | yes | |
-| `request_pull_request_reviewers` | The Engineer asking the maintainers who know the issue to review its new pull request, once; the Reviewer asking the `reviewers` team on a T1 or T2 fork pull request | yes | | yes | |
+| `request_pull_request_reviewers` | Asking the maintainers who know the issue to review the Engineer's new pull request, once | | | yes | |
 | `list_organization_projects`, `add_pull_request_to_project` | Adding the Engineer's new pull request to the Platform release boards, once | | | yes | |
 | `run_in_sandbox`, `get_sandbox_run` | Gradle tasks for a pushed commit in the build sandbox | | yes | yes | |
 | `delete_agent_branch` | Deleting your own `cliponaut/` branch when it is no longer needed (refused while an open pull request uses it) | | yes | yes | |
