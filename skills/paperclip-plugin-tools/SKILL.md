@@ -73,7 +73,7 @@ Required first; `?` marks optional ones. `repository` is always `owner/repo`.
 - `remember_memory`: `repository` string, `topic` string, `content` string, `tags?` [string]
 - `remove_pull_request_labels`: `repository` string, `labels` [string], `pullRequestNumber` integer
 - `reply_to_review_thread`: `body` string, `threadId` string
-- `request_pull_request_reviewers`: `repository` string, `pullRequestNumber` integer, `userReviewers` [string]
+- `request_pull_request_reviewers`: `repository` string, `pullRequestNumber` integer, `userReviewers?` [string], `teamReviewers?` [string] (at least one)
 - `requeue_for_agent`: `repository` string, `number` integer, `reason` string, `routeId` string
 - `retry_later`: `repository` string, `reason` string, `issueNumber` integer
 - `run_in_sandbox`: `repository` string, `ref` string, `tasks` [string], `tests?` [string], `waitSeconds?` integer
