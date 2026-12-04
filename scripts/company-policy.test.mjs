@@ -118,6 +118,9 @@ test("the Reviewer's verdict is its review, and the \"AI review\" check only on 
   const readme = await read("README.md");
   assert.match(readme, /`AI review`/);
   assert.match(readme, /"id": "ai-review-own",[^}]*"ownPullRequestsOnly": true/s);
+  for (const route of ["ai-review", "ai-review-own"]) {
+    assert.match(readme, new RegExp(`"id": "${route}",[^}]*"excludedLabels": \\["type: merge-up"\\]`, "s"), route);
+  }
   for (const file of ["agents/reviewer/AGENTS.md", "COMPANY.md", "README.md", "skills/micronaut-pr-review/SKILL.md", "skills/paperclip-plugin-tools/SKILL.md", "package.json"]) {
     assert.doesNotMatch(await read(file), /first.pass/i, `${file} no longer says "first pass"`);
   }
