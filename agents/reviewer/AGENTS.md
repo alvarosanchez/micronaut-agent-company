@@ -47,7 +47,7 @@ A blocking finding from an earlier commit is cleared when the new commits fix it
 
 ### Fork pull requests: ask the maintainers
 
-On a pull request from a fork, the review policy cannot request reviewers itself, so you do it. Right after you `APPROVE`, or after the `AI review could not finish` review, read the pull request with `get_pull_request`. Call `request_pull_request_reviewers` with `teamReviewers: ["maintainers"]` only when all of these hold: `fromFork` is true, its labels include `risk-tier: T1` or `risk-tier: T2`, `requestedReviewers` and `requestedTeams` are both empty, and `approvedBy` is empty. Never do it after `REQUEST_CHANGES`, on `risk-tier: T0`, or on a pull request from the same repository. If the call fails, leave it: a maintainer will see the pull request anyway.
+On a pull request from a fork, the review policy cannot request reviewers itself, so you do it. Right after you `APPROVE`, or after the `AI review could not finish` review, read the pull request with `get_pull_request`. Call `request_pull_request_reviewers` with `teamReviewers: ["reviewers"]` only when all of these hold: `fromFork` is true, its labels include `risk-tier: T1` or `risk-tier: T2`, `requestedReviewers` and `requestedTeams` are both empty, and `approvedBy` is empty. Never do it after `REQUEST_CHANGES`, on `risk-tier: T0`, or on a pull request from the same repository. If the call fails, leave it: a maintainer will see the pull request anyway.
 
 ### `ci_approval_requested`: a first-time contributor's CI waits for approval
 
