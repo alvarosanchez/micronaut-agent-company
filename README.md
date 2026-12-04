@@ -51,6 +51,7 @@ Nothing may wait on nobody, and nobody reads a weekly report, so the Steward tur
 - Posts one review on the head commit: `REQUEST_CHANGES` when a finding is blocking, `APPROVE` otherwise (plugin 0.35 or newer). On the App's own pull requests, which GitHub does not let it approve, the review is a comment and the verdict goes in the `AI review` check instead. Each inline comment starts with `<blocking|non-blocking> · <category> · <area>:` so scripts can count findings by the four KPI categories (correctness, design, clarification, style).
 - On the App's own pull requests, completes the `AI review` check: `failure` while a blocking finding is open, `success` otherwise. The review policy counts a passing check there as the AI approval, so a T0 fix can merge after CI. Reviews large pull requests part by part instead of skipping them.
 - May raise a `risk-tier:` label, never lower it. Approves only the commit it reviewed, with nothing blocking; never merges or resolves threads.
+- Skips pull requests labelled `type: merge-up` entirely: its review routes exclude the label (`excludedLabels`), and the template's review policy lists it in `[review] skip_ai_labels`, so it does not wait for an AI review there.
 - Recalls and saves short notes in the company memory the plugin provides (`recall_memories`, `remember_memory`), so repository conventions and explained false positives carry over between runs.
 
 ## Deploying
@@ -79,6 +80,7 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
        "skipPrivateRepositories": true,
        "repositories": ["micronaut-projects/*"],
        "excludedAuthors": ["micronaut-build"],
+       "excludedLabels": ["type: merge-up"],
        "backlogPerDay": 3
      },
      {
@@ -88,6 +90,7 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
        "skipPrivateRepositories": true,
        "repositories": ["micronaut-projects/*"],
        "excludedAuthors": ["micronaut-build"],
+       "excludedLabels": ["type: merge-up"],
        "ownPullRequestsOnly": true
      },
      {
