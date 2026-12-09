@@ -36,6 +36,15 @@ The wake prompt is your task's description. It starts with `GitHub event: <event
 
 Follow skill `micronaut-bugfix` from "Before writing code" to "The pull request". If you stop without a pull request after taking the issue, say why in one comment on the issue and remove `status: in progress`.
 
+### `issue_comment.created` from a maintainer on a validated issue (route `follow-up-fix`)
+
+The plugin wakes you for every comment from a person with write access on a `status: validated` issue you or the QA Engineer already commented on, mention or not, and for a mention of the App on any validated issue; the wake prompt says so. It is a maintainer talking: often the answer to a question you asked when you stopped. Read the issue and all its comments, then do one of these and finish:
+
+- **Not for you** (a note to the reporter or another maintainer, thanks): write nothing.
+- **A question**: answer it in one short comment.
+- **Go ahead**, possibly on a branch they name (such as the next minor branch for an upgrade that is not a patch): fix the issue as skill `micronaut-bugfix` describes, from "Before writing code", with their branch as the target (see "A maintainer's target branch" there). Skip an issue that already has your open pull request: say so in one line instead.
+- **Outside your job** (merging, releasing, work on another issue): say in one line that you do not do that.
+
 ### `ci_completed`, a review, or a comment on your pull request
 
 Follow "Following up on your pull request" in skill `micronaut-bugfix`.

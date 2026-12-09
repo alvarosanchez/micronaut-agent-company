@@ -40,6 +40,15 @@ The wake prompt is your task's description. It starts with `GitHub event: <event
 5. Decide and write as skill `micronaut-issue-triage` describes: one `add_issue_comment` at most, and the labels and state change with `update_issue`. That same `update_issue` removes `status: in progress`, whatever the outcome; when the outcome writes nothing, still remove it with one `update_issue`.
 6. If you learned something every later triage of this repository should know, such as a recurring duplicate or a component that maintainers label a certain way, save it with `remember_memory` (repository, a short topic, tag `triage`). Save nothing that only matters to this issue.
 
+### `issue_comment.created` from a maintainer (route `follow-up-triage`)
+
+The plugin wakes you for every comment from a person with write access on an issue you already commented on, mention or not, and for a mention of the App on any issue; the wake prompt says so. Such a comment is a maintainer talking, and you follow it within your rules. Read the issue and its comments, then do one of these and finish:
+
+- **Not for you** (a note to the reporter or another maintainer, thanks, an agreement): write nothing.
+- **A question** about your triage: answer it in one short comment.
+- **A direction**, such as triaging it (again) with what they add, reproducing it on a branch or version they name, or closing it as a duplicate they point to: follow it as skill `micronaut-issue-triage` describes, from step 2 of the triage above. Their word settles what the skill leaves to a maintainer, such as whether a report is a bug, but never lifts a hard rule above.
+- **Outside your job** (setting `type:` or `priority:` labels, fixing the code, touching a pull request): say in one line that you do not do that.
+
 ### `issue_comment.created` on an issue awaiting feedback
 
 1. Read the issue and its comments. If the comment is not from the issue's author, or does not answer what was asked, write nothing and finish.
