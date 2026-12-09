@@ -173,7 +173,7 @@ test("only an assignee means a person is on an issue; labels never stop triage",
   assert.match(stop, /which only an assignee shows/);
   assert.match(stop, /Labels never mean that a person is on an issue/);
   const { body } = frontmatter(await read("agents/qa-engineer/AGENTS.md"));
-  assert.match(body, /`status: acknowledged` is the maintainer's handoff to you\. Only an assignee means a person is already on an issue; labels never do/);
+  assert.match(body, /`status: acknowledged` is the maintainer's handoff to you; a maintainer's own issue needs none\. Only an assignee means a person is already on an issue; labels never do/);
 });
 
 test("the backlog skip for answered issues never applies to an acknowledged issue", async () => {
@@ -183,16 +183,36 @@ test("the backlog skip for answered issues never applies to an acknowledged issu
   assert.match(backlog, /triage it even when people already replied/);
 });
 
-test("the Engineer marks the issues it takes with status: in progress and clears it when it gives up", async () => {
+test("the Engineer keeps status: in progress on the issues it takes and clears it when it gives up", async () => {
   const skill = await read("skills/micronaut-bugfix/SKILL.md");
-  assert.match(skill, /Take the issue: add `status: in progress` with `update_issue`/);
+  assert.match(skill, /Take the issue: the plugin added `status: in progress` when it woke you/);
+  assert.doesNotMatch(skill, /an issue with `status: in progress`/);
   assert.match(skill, /when you stop without a pull request, remove it in the same run/);
   const { body } = frontmatter(await read("agents/engineer/AGENTS.md"));
   assert.match(body, /The only label you change on an issue is `status: in progress`/);
   const tools = await read("skills/paperclip-plugin-tools/SKILL.md");
   assert.match(tools.split("\n").find((line) => line.startsWith("| `update_issue`")), /\| yes \| yes \| yes \|$/);
   const readme = await read("README.md");
-  assert.match(readme, /"handoffLabels": \["status: validated"\],\n\s+"excludedLabels": \["status: in progress"\]/);
+  assert.match(readme, /"addLabels": \["status: in progress"\],\n\s+"handoffLabels": \["status: validated"\],\n\s+"excludedLabels": \["status: in progress"\]/);
+});
+
+test("Cliponaut marks every issue it triages or fixes with status: in progress, and maintainers' issues need no acknowledgement", async () => {
+  const readme = await read("README.md");
+  const routes = JSON.parse(readme.match(/```json\n\s*(\[\n\s+\{\n\s+"id": "ai-review"[\s\S]*?)```/)[1]);
+  const byId = Object.fromEntries(routes.map((route) => [route.id, route]));
+  for (const id of ["triage-maintainer-issue", "triage-acknowledged-issue", "fix-validated-issue"]) {
+    assert.deepEqual(byId[id].addLabels, ["status: in progress"], id);
+  }
+  assert.ok(!byId["triage-maintainer-issue"].handoffLabels.includes("status: acknowledged"));
+  for (const route of routes) {
+    assert.deepEqual(route.repositories, ["micronaut-projects/*"], route.id);
+  }
+  const triage = await read("skills/micronaut-issue-triage/SKILL.md");
+  assert.match(triage, /Every triage ends by removing `status: in progress`/);
+  const { body } = frontmatter(await read("agents/qa-engineer/AGENTS.md"));
+  assert.match(body, /Never end a triage run with `status: in progress` still on the issue/);
+  const steward = await read("skills/micronaut-steward/SKILL.md");
+  assert.match(steward, /Open issues with `status: in progress` and no other `status:` label/);
 });
 
 test("an infrastructure failure goes back to the backlog with retry_later instead of parking the issue", async () => {

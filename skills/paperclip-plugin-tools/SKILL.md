@@ -36,7 +36,7 @@ Tools the agents of this company use, all with `repository` as `owner/repo`. Eac
 | `add_issue_comment` | A comment on a pull request or issue | yes | yes | yes | yes |
 | `get_issue`, `list_issue_comments` | The issue, its author's association, labels, assignees and comments | yes | yes | yes | yes |
 | `search_repository_items` | Duplicate candidates; pull requests that already fix an issue | | yes | yes | yes |
-| `update_issue` | Adding or removing `status:` and `closed:` labels, closing with a native reason; the Engineer's `status: in progress` | | yes | yes | yes |
+| `update_issue` | Adding or removing `status:` and `closed:` labels, closing with a native reason; removing or restoring `status: in progress` | | yes | yes | yes |
 | `push_branch_files` | Commits on the issue's `cliponaut/issue-<issue>` branch; the Engineer's merges of the pull request's base (`mergeBranch`) | | yes | yes | |
 | `create_pull_request` | One pull request from `cliponaut/issue-<issue>` | | | yes | |
 | `request_pull_request_reviewers` | The Engineer asking the maintainers who know the issue to review its new pull request, once; the Reviewer asking the `reviewers` team on a T1 or T2 fork pull request | yes | | yes | |

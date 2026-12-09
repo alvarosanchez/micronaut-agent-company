@@ -32,7 +32,7 @@ It prints one JSON object:
 
 Take the first outcome that applies. Each run writes at most one comment.
 
-1. Closed already, or a person is on it, which only an assignee shows: write nothing. Labels never mean that a person is on an issue; `status: acknowledged` is a maintainer handing it to you, and `status: in progress` is the Engineer's mark on an issue it took.
+1. Closed already, or a person is on it, which only an assignee shows: write nothing. Labels never mean that a person is on an issue; `status: acknowledged` is a maintainer handing an external issue to you (a maintainer's own issue needs none), and `status: in progress` is Cliponaut's mark that an agent is on the issue: the plugin added it when it woke you.
 2. `securitySuspect` and the report looks like a real vulnerability: do not discuss it. Comment that security reports go through the repository's `SECURITY.md` (the project's private vulnerability reporting), ask the reporter to report it there, and stop. Never repeat the details.
 3. `type: enhancement`, `type: improvement` or `type: breaking`: feature work is for maintainers. Write nothing.
 4. A question (`type: question`, or the text asks how to do something): answer it in a few sentences when the guide or the code answers it, with a link to the guide section or the source line. Then close it: label `closed: question`, `stateReason` `completed`. When you cannot answer it with evidence, point to GitHub Discussions and leave it open.
@@ -68,6 +68,8 @@ The sandbox, GitHub or the runner failing is never a triage result, and must nev
 Your `cliponaut/issue-<issue>` branch exists only to run the test in the sandbox. Whenever the triage ends without `status: validated` (not reproduced, duplicate, already fixed, a question, a request for feedback, or retries used up), delete it with `delete_agent_branch` before you finish, so nothing is left behind. Keep it only while `retry_later` still has retries for the issue, so the next run can use it. When it ends in `status: validated`, keep it: the Engineer adds the fix on top of your test and opens its pull request from it.
 
 ## Writing to GitHub
+
+- Every triage ends by removing `status: in progress`, in the same `update_issue` that sets the outcome's labels or state, or in one `update_issue` of its own when the outcome writes nothing. Remove it before `retry_later` too. The Engineer's wake adds it again when the issue goes to the Engineer.
 
 - Comments are short, factual and polite, with links as evidence. No apologies, no praise, no promises of a fix or a date.
 - Never ask the reporter to run something you would not run yourself, and never tell them to disable security settings.
