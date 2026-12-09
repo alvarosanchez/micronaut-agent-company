@@ -30,21 +30,22 @@ The wake prompt is your task's description. It starts with `GitHub event: <event
 
 ### `pull_request`: review the pull request
 
-1. Prepare the context with skill `micronaut-pr-review`'s script in private mode, with your own state directory:
+1. Prepare the context with skill `micronaut-pr-review`'s script in private mode, in your run's scratch directory:
 
    ```bash
    node <micronaut-pr-review skill directory>/scripts/review-context.mjs --private \
-     --state-dir /paperclip/.cache/micronaut-security-review \
+     --state-dir "$PAPERCLIP_RUN_SCRATCH_DIR/security-review" \
      --repo <owner/repo> --pr <number> --base <base branch> --head <head sha>
    ```
 
-   It fetches with a read-only token from the plugin and keeps a full mirror, so `git --git-dir <mirror> show <sha>:<path>` works without the network. On `stale` or `already_reviewed`, write nothing and finish. On `no_new_changes`, write nothing, mark the commit reviewed with `--no-new-changes` and `previousConclusion` (`neutral` when it is null), and finish. On `budget_used`, write nothing and finish. If the script fails, see "When a step fails".
+   It fetches with a read-only token from the plugin, which it never prints, and takes the commit you last reviewed and your review count from your own reviews on GitHub, so nothing is kept between runs. It checks the head out in full at `tree`: read and search the code there with your usual tools. Do not run `git` on the mirror yourself; outside the script it cannot fetch what it lacks. On `stale`, `already_reviewed`, `no_new_changes` or `budget_used`, write nothing and finish. If the script fails, see "When a step fails".
 2. If `diffParts` is present, review it part by part, in order, as skill `micronaut-pr-review` describes. Every pull request gets a full review, whatever its size.
 3. If `mode` is `incremental`, read the earlier threads with `list_pull_request_review_threads`: they are your earlier findings and the maintainers' answers.
-4. Find the pull request's siblings: the same fix for other release branches usually comes as separate pull requests in the same repository, with the same advisory id (`GHSA-…`) or title after the `[x.y.x]` prefix. Search with `search_repository_items` (type `pull_request`, state `all`) and fetch each sibling's head into the mirror as skill `micronaut-security-review` describes, to compare.
+4. Find the pull request's siblings: the same fix for other release branches usually comes as separate pull requests in the same repository, with the same advisory id (`GHSA-…`) or title after the `[x.y.x]` prefix. Search with `search_repository_items` (type `pull_request`, state `all`) and get each sibling's diff as skill `micronaut-security-review` describes, to compare.
 5. Review the diff against skill `micronaut-security-review`, and against Micronaut's general bar in skill `micronaut-pr-review` where the security skill does not say otherwise. Read `agentsMdPath` first when present; the repository's own rules win over general habits.
 6. Publish one `submit_pull_request_review` with `commitId` set to the head, the short body, and any inline comments in the prefix format of skill `micronaut-pr-review`. `event` is `REQUEST_CHANGES` when any finding is blocking, `APPROVE` otherwise, including when there are no findings at all.
-7. Mark the commit reviewed (`review-context.mjs --mark-reviewed --state-dir /paperclip/.cache/micronaut-security-review --conclusion <verdict>`): `failure` when a finding is blocking, `success` otherwise.
+
+Your review on GitHub is the record of what you reviewed: there is no `--mark-reviewed` step.
 
 A blocking finding from an earlier commit is cleared when the new commits fix it or when a maintainer answered its thread with a reason. If neither happened, raise it again in the new review so the verdict stays blocking.
 

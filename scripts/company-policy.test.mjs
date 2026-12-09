@@ -439,15 +439,16 @@ test("the Security Reviewer reviews only the four private security repositories,
   const adapter = paperclip.agents["security-reviewer"].adapter;
   assert.equal(adapter.type, "claude_local");
   assert.equal(adapter.config.model, "claude-fable-5-2");
+  // Paperclip's claude_local sandbox refuses a writable path outside the run's workspace.
   assert.deepEqual(adapter.config.filesystemExtraPaths.map((entry) => [entry.path, entry.access]), [
     ["/paperclip/instances/default/skills", "ro"],
-    ["/paperclip/.cache/micronaut-security-review", "rw"],
   ]);
   const { data, body } = frontmatter(await read("agents/security-reviewer/AGENTS.md"));
   assert.deepEqual(data.skills, ["micronaut-security-review", "micronaut-pr-review", "paperclip-plugin-tools"]);
   assert.match(body, /You run on `claude-fable-5-2`; pass that as `llmModel`/);
   assert.match(body, /review-context\.mjs --private/);
-  assert.match(body, /--state-dir \/paperclip\/\.cache\/micronaut-security-review/);
+  assert.match(body, /--state-dir "\$PAPERCLIP_RUN_SCRATCH_DIR\/security-review"/);
+  assert.match(body, /there is no `--mark-reviewed` step/);
   assert.match(body, /Never mention a vulnerability, an advisory id or a fix from these repositories anywhere else/);
   assert.match(body, /You never write to it/);
   assert.match(body, /Never change labels, request reviewers or create check runs/);

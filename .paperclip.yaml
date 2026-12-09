@@ -73,13 +73,12 @@ agents:
         effort: high
         dangerouslySkipPermissions: true
         filesystemScope: workspace
+        # Skill links in the prompt bundle point here; the sandbox doesn't mount them otherwise.
+        # Nothing else is writable outside the run's workspace, so the review keeps no state between
+        # runs: it reads what it reviewed from its own reviews on GitHub.
         filesystemExtraPaths:
-          # Skill links in the prompt bundle point here; the sandbox doesn't mount them otherwise.
           - path: /paperclip/instances/default/skills
             access: ro
-          # Mirrors of the private security repositories and the reviewed-commit state.
-          - path: /paperclip/.cache/micronaut-security-review
-            access: rw
         timeoutSec: 3600
         graceSec: 20
     runtime:

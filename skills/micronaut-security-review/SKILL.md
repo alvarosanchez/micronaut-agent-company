@@ -25,18 +25,19 @@ Check every item; a gap in the first four is `blocking`.
    - other entry points to the same logic: HTTP/1.1, HTTP/2 and HTTP/3 pipelines; the Netty server, the servlet containers and the JDK and Netty clients; reactive and blocking paths; filters, routes and error routes; WebSocket and SSE;
    - other encodings of the same input: percent-encoding and double encoding, case, Unicode normalization and overlong forms, `\` against `/`, `;` path parameters, `..` after decoding, trailing dots and spaces, mixed line endings, repeated or folded headers;
    - other configurations: non-default but documented settings that switch the vulnerable path back on, context paths, multiple servers;
-   - copies of the vulnerable code elsewhere in the repository (search the mirror at the head: `git --git-dir <mirror> grep -n <pattern> <head>`).
+   - copies of the vulnerable code elsewhere in the repository (search the checked-out head in `tree`, for example `grep -rn <pattern> <tree>`).
 3. Resource safety. In Netty code, every `ByteBuf`, `HttpContent` and reference-counted message is released exactly once on every path, including errors, cancellation, early responses and discarded bodies; streams and channels are closed or reset; no unbounded buffering, queue, recursion or allocation driven by input remains. A fix for a denial of service must bound the resource, not only move the limit.
 4. Tests. A regression test reproduces the attack and fails without the fix (judge it by reading: would it have passed before?). It covers the variants that apply from item 2, not only the reported request. A test that only checks the happy path after the change does not count.
 5. Secure by default. The fix is on without configuration. A new setting that restores the old behavior is documented as unsafe. A default that becomes weaker is `blocking`.
-6. Backports. Compare the fix with its siblings on other release branches (the Security Reviewer's step 4). Fetch each sibling into the mirror, reading its base branch from `get_pull_request` first:
+6. Backports. Compare the fix with its siblings on other release branches (the Security Reviewer's step 4). Get each sibling's whole diff, reading its base branch from `get_pull_request` first, with the same state directory as the review:
 
    ```bash
    node <micronaut-pr-review skill directory>/scripts/review-context.mjs --private --fetch-only \
-     --state-dir /paperclip/.cache/micronaut-security-review \
+     --state-dir "$PAPERCLIP_RUN_SCRATCH_DIR/security-review" \
      --repo <owner/repo> --pr <sibling number> --base <sibling base branch>
-   git --git-dir <mirror> diff <mergeBase> <ref>
    ```
+
+   Read the file at `diffPath`.
 
    Every branch that the advisory covers needs the same protection, adapted to that branch's code. A sibling that misses a part of the fix, a test, or a variant that this pull request handles is a `blocking · correctness · security` finding on the pull request that lacks it; mention it in this review's body by sibling number only when it is a different pull request, since you review each one separately. Do not ask for backports to branches that have no sibling: a maintainer decides which lines get the fix.
 7. Compatibility. A patch release must not break public API or documented behavior beyond what the fix needs. Where the fix has to change behavior, say so in a `clarification` finding so it reaches the release notes.

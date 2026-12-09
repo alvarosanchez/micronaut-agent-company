@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Prepares what the Reviewer reads for one pull request, with no model call and no GitHub token
 // (with --private, a read-only token the script fetches with and never prints):
-// a blobless mirror of the public repository (a full one for a private repository), the diff to review (only the change since the last
+// a blobless mirror of the repository, the diff to review (only the change since the last
 // reviewed commit when that is safe), lock files and generated files left out, a per-file area
 // summary, and the diff split into parts that each fit one read. `--mark-reviewed` records the reviewed head so
 // the next run reviews only what changed after it.
@@ -53,8 +53,10 @@ Options:
   --state-dir <dir>    Mirror and state location (default: $MICRONAUT_REVIEW_STATE_DIR or ~/.cache/micronaut-pr-review)
   --remote-url <url>   Clone source (default: https://github.com/<repo>.git)
   --private            The repository is private: fetch with a read-only token from the GitHub
-                       plugin's get_repository_read_token (never printed), and keep a full mirror
-                       so later git show calls need no network
+                       plugin's get_repository_read_token (never printed), take the reviewed commit
+                       and the review count from the App's own reviews (get_pull_request) instead of
+                       the state directory, and check the head out into <state-dir>/tree, because
+                       git calls outside this script cannot fetch missing blobs
   --plugin-tool <path> plugin-tool.mjs for --private (default: the paperclip-plugin-tools skill next to this one)
   --part-chars <n>     Largest diff part in characters (default 120000); the diff is split at file boundaries
   --full               Ignore the last reviewed commit and the review count, and prepare the whole
@@ -191,6 +193,7 @@ function stateFile(options) {
 }
 
 async function readReviewState(options) {
+  if (options.reviewState) return options.reviewState;
   try {
     const record = JSON.parse(await readFile(stateFile(options), "utf8"));
     return {
@@ -233,10 +236,8 @@ async function ensureMirror(options) {
     await mkdir(gitDir, { recursive: true });
     await run("git", ["init", "--bare", "--quiet", gitDir]);
     await git(gitDir, ["remote", "add", "origin", options.remoteUrl]);
-    if (!options.private) {
-      await git(gitDir, ["config", "remote.origin.promisor", "true"]);
-      await git(gitDir, ["config", "remote.origin.partialclonefilter", "blob:none"]);
-    }
+    await git(gitDir, ["config", "remote.origin.promisor", "true"]);
+    await git(gitDir, ["config", "remote.origin.partialclonefilter", "blob:none"]);
   }
   return gitDir;
 }
@@ -264,26 +265,49 @@ export function gitAuthEnvironment(token) {
   };
 }
 
-/** Asks the GitHub plugin for a read token for a private repository. The token is never printed. */
-export async function fetchReadToken(options, call = run) {
+async function callPluginTool(options, tool, params, call) {
   const pluginTool = options.pluginTool ?? findPluginTool();
   let stdout;
   try {
     ({ stdout } = await call(process.execPath, [
-      pluginTool, "call", "paperclip-github-plugin:get_repository_read_token",
-      "--params", JSON.stringify({ repository: options.repo }),
-    ], { maxBuffer: 1024 * 1024 }));
+      pluginTool, "call", `paperclip-github-plugin:${tool}`, "--params", JSON.stringify(params),
+    ], { maxBuffer: 16 * 1024 * 1024 }));
   } catch (error) {
     stdout = error.stdout;
   }
   let payload;
   try { payload = JSON.parse(String(stdout ?? "")); } catch { payload = undefined; }
-  const token = payload?.result?.data?.token;
+  const data = payload?.result?.data;
+  if (!data || typeof data !== "object") {
+    const reason = payload?.result?.error ?? payload?.error ?? "no data in the answer";
+    throw new Error(`${tool} failed for ${options.repo}: ${typeof reason === "string" ? reason : JSON.stringify(reason)}`);
+  }
+  return data;
+}
+
+/** Asks the GitHub plugin for a read token for a private repository. The token is never printed. */
+export async function fetchReadToken(options, call = run) {
+  const token = (await callPluginTool(options, "get_repository_read_token", { repository: options.repo }, call)).token;
   if (typeof token !== "string" || !token) {
-    const reason = payload?.result?.error ?? payload?.error ?? "no token in the answer";
-    throw new Error(`get_repository_read_token failed for ${options.repo}: ${typeof reason === "string" ? reason : JSON.stringify(reason)}`);
+    throw new Error(`get_repository_read_token failed for ${options.repo}: no token in the answer`);
   }
   return token;
+}
+
+/**
+ * The review state from the App's own reviews on GitHub, for runs that keep nothing between them:
+ * the commit of the latest one, how many there are, and the verdict of the latest one.
+ */
+export function reviewStateFromOwnReviews(ownReviews) {
+  const reviews = (Array.isArray(ownReviews) ? ownReviews : []).filter((review) => typeof review?.commitId === "string");
+  const latest = reviews.at(-1);
+  const conclusion = latest?.state === "APPROVED" ? "success" : latest?.state === "CHANGES_REQUESTED" ? "failure" : latest ? "neutral" : undefined;
+  return { head: latest?.commitId?.toLowerCase(), reviews: reviews.length, ...(conclusion ? { conclusion } : {}) };
+}
+
+export async function fetchOwnReviewState(options, call = run) {
+  const data = await callPluginTool(options, "get_pull_request", { repository: options.repo, pullRequestNumber: options.pr }, call);
+  return reviewStateFromOwnReviews(data.pullRequest?.ownReviews);
 }
 
 async function fetchRefs(gitDir, options) {
@@ -295,8 +319,7 @@ async function fetchRefs(gitDir, options) {
   // Two runs can fetch into one mirror at once; a ref lock conflict clears on a retry.
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      const filter = options.private ? [] : ["--filter=blob:none"];
-      await git(gitDir, ["fetch", "--quiet", "--no-tags", ...filter, "origin", ...refspecs]);
+      await git(gitDir, ["fetch", "--quiet", "--no-tags", "--filter=blob:none", "origin", ...refspecs]);
       return;
     } catch (error) {
       lastError = error;
@@ -373,12 +396,31 @@ export function splitDiff(diff, maxChars) {
   return parts;
 }
 
-/** Fetches another pull request and its base into the mirror, so it can be compared with the one under review. */
+async function checkoutTree(gitDir, commit, directory) {
+  await mkdir(directory, { recursive: true });
+  const index = `${directory}.index`;
+  // read-tree -u fetches the missing blobs in one batch; checkout-index would fetch them one by one.
+  await run("git", ["--git-dir", gitDir, "--work-tree", directory, "read-tree", "-u", "--reset", commit], {
+    maxBuffer: 64 * 1024 * 1024,
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_INDEX_FILE: index, ...gitAuthEnv },
+  });
+  return directory;
+}
+
+/**
+ * Fetches another pull request (such as the same fix for another release branch) and its base, and
+ * writes its whole diff, so it can be compared with the one under review. Nothing is recorded.
+ */
 export async function fetchPullRequest(options) {
   const gitDir = await ensureMirror(options);
   await fetchRefs(gitDir, options);
   const head = (await git(gitDir, ["rev-parse", `refs/pr/${options.pr}`])).trim();
   const mergeBase = (await git(gitDir, ["merge-base", `refs/base/${options.base}`, head])).trim();
+  const diff = await git(gitDir, ["diff", "--no-color", "--no-ext-diff", "--no-renames", "--unified=3", mergeBase, head]);
+  const outDir = path.join(options.stateDir, "out");
+  await mkdir(outDir, { recursive: true });
+  const diffPath = path.join(outDir, `${options.repo.replace("/", "__")}__${options.pr}__${head.slice(0, 12)}.sibling.diff`);
+  await writeFile(diffPath, diff, "utf8");
   return {
     status: "fetched",
     repository: options.repo,
@@ -386,8 +428,7 @@ export async function fetchPullRequest(options) {
     baseBranch: options.base,
     head,
     mergeBase,
-    ref: `refs/pr/${options.pr}`,
-    mirror: gitDir,
+    diffPath,
   };
 }
 
@@ -458,6 +499,13 @@ export async function prepareReviewContext(options) {
     await writeFile(agentsMdPath, agentsMd.slice(0, AGENTS_MD_MAX_CHARS), "utf8");
   }
 
+  let treePath;
+  if (options.private) {
+    // Outside this script nothing can fetch a missing blob, so the head is checked out in full
+    // (one batched fetch) for reading and searching with ordinary tools.
+    treePath = await checkoutTree(gitDir, head, path.join(options.stateDir, "tree", stem));
+  }
+
   const tags = await git(gitDir, ["ls-remote", "--tags", "--refs", "origin"], { allowFailure: true });
   const baseProperties = await git(gitDir, ["show", `refs/base/${options.base}:gradle.properties`], { allowFailure: true });
   const baseVersion = String(baseProperties ?? "").match(/^projectVersion\s*=\s*(\S+)\s*$/m)?.[1] ?? null;
@@ -483,6 +531,7 @@ export async function prepareReviewContext(options) {
     ...base,
     mergeBase,
     mirror: gitDir,
+    ...(treePath ? { tree: treePath } : {}),
     mode: range.mode,
     reviews: state.reviews,
     from: range.from,
@@ -526,8 +575,13 @@ async function main() {
     process.stdout.write(`${USAGE}\n`);
     return;
   }
-  if (options.private && !options.markReviewed) {
+  if (options.private && options.markReviewed) {
+    process.stderr.write("--mark-reviewed has nothing to record with --private: the App's review on GitHub is the record.\n");
+    process.exit(2);
+  }
+  if (options.private) {
     gitAuthEnv = gitAuthEnvironment(await fetchReadToken(options));
+    if (!options.fetchOnly) options.reviewState = await fetchOwnReviewState(options);
   }
   const result = options.markReviewed
     ? await markReviewed(options)
