@@ -33,6 +33,7 @@ Check every item; a gap in the first four is `blocking`.
 
    ```bash
    node <micronaut-pr-review skill directory>/scripts/review-context.mjs --private --fetch-only \
+     --plugin-tool <paperclip-plugin-tools skill directory>/scripts/plugin-tool.mjs \
      --state-dir "$PAPERCLIP_RUN_SCRATCH_DIR/security-review" \
      --repo <owner/repo> --pr <sibling number> --base <sibling base branch>
    ```
