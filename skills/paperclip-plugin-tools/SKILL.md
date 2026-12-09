@@ -78,7 +78,7 @@ Required first; `?` marks optional ones. `repository` is always `owner/repo`.
 - `requeue_for_agent`: `repository` string, `number` integer, `reason` string, `routeId` string
 - `retry_later`: `repository` string, `reason` string, `issueNumber` integer
 - `run_in_sandbox`: `repository` string, `ref` string, `tasks` [string], `tests?` [string], `waitSeconds?` integer
-- `search_repository_items`: `repository` string, `query` string, `type?` issue|pull_request|all, `limit?` integer, `state?` open|closed|all, `author?` string, `labels?` [string], `assignee?` string
+- `search_repository_items`: `repository` string (or `organization` string instead: every public repository of that organization, plugin 0.41 or newer), `query` string, `type?` issue|pull_request|all, `limit?` integer, `state?` open|closed|all, `author?` string, `labels?` [string], `assignee?` string
 - `sync_private_mirror`: `repository` string, `waitSeconds?` integer (0 to 20)
 - `submit_pull_request_review`: `repository` string, `body` string, `pullRequestNumber` integer, `event?` COMMENT|REQUEST_CHANGES|APPROVE, `comments?` [{body: string, line: integer, path: string, side?: LEFT|RIGHT, startLine?: integer, startSide?: LEFT|RIGHT}], `commitId?` string
 - `update_check_run`: `repository` string, `checkRunId` integer, `text?` string, `title?` string, `status?` queued|in_progress|completed, `summary?` string, `conclusion?` success|failure|neutral|cancelled|skipped|timed_out|action_required, `detailsUrl?` string, `externalId?` string

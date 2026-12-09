@@ -6,7 +6,7 @@ license: MIT
 
 # Micronaut steward
 
-The repositories in scope are the ones the agents' routes cover; start with `micronaut-projects/micronaut-serialization` until the board widens them. Use `search_repository_items` for every list below (GitHub's search syntax in `query`, `state` and `type` as the tool describes). Dates are UTC; `<30d>` and `<7d>` stand for the date 30 and 7 days ago, as `YYYY-MM-DD`.
+The repositories in scope are the ones the agents' routes cover: every public repository of `micronaut-projects` (private ones are skipped). Use `search_repository_items` with `organization` `micronaut-projects` (instead of `repository`) for every list below, so one search covers every public repository; each item names its repository, which every later call on it takes. Use GitHub's search syntax in `query`, and `state` and `type` as the tool describes. The weekly limits below spread a large first pass over several weeks. Dates are UTC; `<30d>` and `<7d>` stand for the date 30 and 7 days ago, as `YYYY-MM-DD`.
 
 Every stalled item ends this run with a next action and a named owner: its agent (a requeue) or a person (a reminder that @-mentions them). A list nobody reads is not an action.
 
