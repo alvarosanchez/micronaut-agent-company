@@ -1,18 +1,23 @@
 #!/usr/bin/env node
-// Prepares what the Reviewer reads for one pull request, with no model call and no GitHub token:
-// a blobless mirror of the public repository, the diff to review (only the change since the last
+// Prepares what the Reviewer reads for one pull request, with no model call and no GitHub token
+// (with --private, a read-only token the script fetches with and never prints):
+// a blobless mirror of the public repository (a full one for a private repository), the diff to review (only the change since the last
 // reviewed commit when that is safe), lock files and generated files left out, a per-file area
 // summary, and the diff split into parts that each fit one read. `--mark-reviewed` records the reviewed head so
 // the next run reviews only what changed after it.
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
+const here = path.dirname(fileURLToPath(import.meta.url));
+/** Extra git environment: the read token's header in --private mode, nothing otherwise. */
+let gitAuthEnv = {};
 
 /**
  * Largest diff part, in characters. It bounds how much of the diff the Reviewer reads at once so a
@@ -42,15 +47,23 @@ export const EXCLUDED_PATH_PATTERNS = [
 const USAGE = `Usage:
   review-context.mjs --repo owner/repo --pr <number> --base <branch> [--head <sha>] [--part-chars <chars>]
   review-context.mjs --mark-reviewed --repo owner/repo --pr <number> --head <sha> --conclusion <success|failure|neutral>
+  review-context.mjs --fetch-only --repo owner/repo --pr <number> --base <branch>
 
 Options:
   --state-dir <dir>    Mirror and state location (default: $MICRONAUT_REVIEW_STATE_DIR or ~/.cache/micronaut-pr-review)
   --remote-url <url>   Clone source (default: https://github.com/<repo>.git)
+  --private            The repository is private: fetch with a read-only token from the GitHub
+                       plugin's get_repository_read_token (never printed), and keep a full mirror
+                       so later git show calls need no network
+  --plugin-tool <path> plugin-tool.mjs for --private (default: the paperclip-plugin-tools skill next to this one)
   --part-chars <n>     Largest diff part in characters (default 120000); the diff is split at file boundaries
   --full               Ignore the last reviewed commit and the review count, and prepare the whole
                        pull request diff (a maintainer asked for a fresh review)
   --conclusion <c>     With --mark-reviewed: the review's verdict (success, failure or neutral)
   --no-new-changes     With --mark-reviewed: the commit brought nothing new; the review count stays
+  --fetch-only         Only fetch another pull request (such as a backport of the same fix) and its
+                       base into the mirror as refs/pr/<number> and refs/base/<branch>, and print
+                       its head and merge base; nothing is reviewed or recorded
 
 Prints one JSON object. "status" is "ready", "stale" (the pull request has a newer head than --head),
 "already_reviewed" (--head was reviewed before), "no_new_changes" (the commits since the last review
@@ -77,10 +90,13 @@ export function parseArgs(argv) {
       case "--part-chars": options.partChars = Number(value()); break;
       case "--state-dir": options.stateDir = value(); break;
       case "--remote-url": options.remoteUrl = value(); break;
+      case "--private": options.private = true; break;
+      case "--plugin-tool": options.pluginTool = value(); break;
       case "--full": options.full = true; break;
       case "--mark-reviewed": options.markReviewed = true; break;
       case "--conclusion": options.conclusion = value(); break;
       case "--no-new-changes": options.noNewChanges = true; break;
+      case "--fetch-only": options.fetchOnly = true; break;
       case "--help": case "-h": options.help = true; break;
       default: throw new Error(`Unknown option ${arg}.\n\n${USAGE}`);
     }
@@ -202,7 +218,7 @@ async function git(gitDir, args, { allowFailure = false } = {}) {
   try {
     const { stdout } = await run("git", ["--git-dir", gitDir, ...args], {
       maxBuffer: 256 * 1024 * 1024,
-      env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+      env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...gitAuthEnv },
     });
     return stdout;
   } catch (error) {
@@ -217,10 +233,57 @@ async function ensureMirror(options) {
     await mkdir(gitDir, { recursive: true });
     await run("git", ["init", "--bare", "--quiet", gitDir]);
     await git(gitDir, ["remote", "add", "origin", options.remoteUrl]);
-    await git(gitDir, ["config", "remote.origin.promisor", "true"]);
-    await git(gitDir, ["config", "remote.origin.partialclonefilter", "blob:none"]);
+    if (!options.private) {
+      await git(gitDir, ["config", "remote.origin.promisor", "true"]);
+      await git(gitDir, ["config", "remote.origin.partialclonefilter", "blob:none"]);
+    }
   }
   return gitDir;
+}
+
+export function findPluginTool(skillsDirectory = path.resolve(here, "../..")) {
+  const names = existsSync(skillsDirectory) ? readdirSync(skillsDirectory) : [];
+  const candidates = names.filter((name) => name === "paperclip-plugin-tools" || name.startsWith("paperclip-plugin-tools--")).sort();
+  for (const name of candidates) {
+    const file = path.join(skillsDirectory, name, "scripts", "plugin-tool.mjs");
+    if (existsSync(file)) return file;
+  }
+  throw new Error(`No paperclip-plugin-tools skill next to this one in ${skillsDirectory}. Pass --plugin-tool <path>.`);
+}
+
+/**
+ * Git environment that sends a read-only token for the repository on every request to github.com,
+ * without writing it into the mirror's config or a command line.
+ */
+export function gitAuthEnvironment(token) {
+  const basic = Buffer.from(`x-access-token:${token}`).toString("base64");
+  return {
+    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_KEY_0: "http.https://github.com/.extraheader",
+    GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${basic}`,
+  };
+}
+
+/** Asks the GitHub plugin for a read token for a private repository. The token is never printed. */
+export async function fetchReadToken(options, call = run) {
+  const pluginTool = options.pluginTool ?? findPluginTool();
+  let stdout;
+  try {
+    ({ stdout } = await call(process.execPath, [
+      pluginTool, "call", "paperclip-github-plugin:get_repository_read_token",
+      "--params", JSON.stringify({ repository: options.repo }),
+    ], { maxBuffer: 1024 * 1024 }));
+  } catch (error) {
+    stdout = error.stdout;
+  }
+  let payload;
+  try { payload = JSON.parse(String(stdout ?? "")); } catch { payload = undefined; }
+  const token = payload?.result?.data?.token;
+  if (typeof token !== "string" || !token) {
+    const reason = payload?.result?.error ?? payload?.error ?? "no token in the answer";
+    throw new Error(`get_repository_read_token failed for ${options.repo}: ${typeof reason === "string" ? reason : JSON.stringify(reason)}`);
+  }
+  return token;
 }
 
 async function fetchRefs(gitDir, options) {
@@ -232,7 +295,8 @@ async function fetchRefs(gitDir, options) {
   // Two runs can fetch into one mirror at once; a ref lock conflict clears on a retry.
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      await git(gitDir, ["fetch", "--quiet", "--no-tags", "--filter=blob:none", "origin", ...refspecs]);
+      const filter = options.private ? [] : ["--filter=blob:none"];
+      await git(gitDir, ["fetch", "--quiet", "--no-tags", ...filter, "origin", ...refspecs]);
       return;
     } catch (error) {
       lastError = error;
@@ -307,6 +371,24 @@ export function splitDiff(diff, maxChars) {
   }
   if (current) parts.push(current);
   return parts;
+}
+
+/** Fetches another pull request and its base into the mirror, so it can be compared with the one under review. */
+export async function fetchPullRequest(options) {
+  const gitDir = await ensureMirror(options);
+  await fetchRefs(gitDir, options);
+  const head = (await git(gitDir, ["rev-parse", `refs/pr/${options.pr}`])).trim();
+  const mergeBase = (await git(gitDir, ["merge-base", `refs/base/${options.base}`, head])).trim();
+  return {
+    status: "fetched",
+    repository: options.repo,
+    pullRequest: options.pr,
+    baseBranch: options.base,
+    head,
+    mergeBase,
+    ref: `refs/pr/${options.pr}`,
+    mirror: gitDir,
+  };
 }
 
 export async function prepareReviewContext(options) {
@@ -444,7 +526,12 @@ async function main() {
     process.stdout.write(`${USAGE}\n`);
     return;
   }
-  const result = options.markReviewed ? await markReviewed(options) : await prepareReviewContext(options);
+  if (options.private && !options.markReviewed) {
+    gitAuthEnv = gitAuthEnvironment(await fetchReadToken(options));
+  }
+  const result = options.markReviewed
+    ? await markReviewed(options)
+    : options.fetchOnly ? await fetchPullRequest(options) : await prepareReviewContext(options);
   process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
 }
 

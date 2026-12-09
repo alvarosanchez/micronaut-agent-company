@@ -10,6 +10,9 @@ import {
   classifyTarget,
   latestRelease,
   classifyPath,
+  fetchPullRequest,
+  fetchReadToken,
+  gitAuthEnvironment,
   markReviewed,
   parseArgs,
   prepareReviewContext,
@@ -243,4 +246,41 @@ test("a large diff is split between files into parts, and none is dropped", () =
   ]);
   assert.deepEqual(splitDiff("small", 1500), ["small"]);
   assert.deepEqual(splitDiff("", 1500), []);
+});
+
+test("private mode fetches with the plugin's read token in a header, never in the mirror's config, and keeps every blob", async () => {
+  assert.deepEqual(gitAuthEnvironment("ghs_abc"), {
+    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_KEY_0: "http.https://github.com/.extraheader",
+    GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${Buffer.from("x-access-token:ghs_abc").toString("base64")}`,
+  });
+
+  const calls = [];
+  const answer = (payload) => async (...args) => { calls.push(args); return { stdout: JSON.stringify(payload) }; };
+  const options = parseArgs(["--repo", "micronaut-projects/micronaut-core-security", "--pr", "1", "--base", "5.2.x", "--private", "--plugin-tool", "/x/plugin-tool.mjs"]);
+  assert.equal(options.private, true);
+  assert.equal(await fetchReadToken(options, answer({ tool: "t", httpStatus: 200, result: { content: "Issued", data: { token: "ghs_1" } } })), "ghs_1");
+  assert.deepEqual(calls[0][1], ["/x/plugin-tool.mjs", "call", "paperclip-github-plugin:get_repository_read_token", "--params", '{"repository":"micronaut-projects/micronaut-core-security"}']);
+  await assert.rejects(
+    fetchReadToken(options, async () => { const error = new Error("exit 2"); error.stdout = JSON.stringify({ httpStatus: 200, result: { error: "not listed" } }); throw error; }),
+    /get_repository_read_token failed for micronaut-projects\/micronaut-core-security: not listed/,
+  );
+
+  const fixture = createOrigin();
+  const head = fixture.commit({ "src/main/java/io/micronaut/Foo.java": "class Foo { int y; }\n" }, "fix");
+  const context = await prepareReviewContext(optionsFor(fixture, ["--private", "--head", head]));
+  assert.equal(context.status, "ready");
+  const config = sh(fixture.root, "--git-dir", context.mirror, "config", "--list");
+  assert.doesNotMatch(config, /partialclonefilter|promisor|extraheader/i, "a private mirror is complete and holds no credential");
+});
+
+test("--fetch-only brings a sibling pull request and its base into the mirror without recording a review", async () => {
+  const fixture = createOrigin();
+  const head = fixture.commit({ "src/main/java/io/micronaut/Foo.java": "class Foo { int z; }\n" }, "backport");
+  const fetched = await fetchPullRequest(optionsFor(fixture, ["--fetch-only"]));
+  assert.equal(fetched.status, "fetched");
+  assert.equal(fetched.head, head);
+  assert.equal(fetched.ref, "refs/pr/7");
+  assert.match(sh(fixture.root, "--git-dir", fetched.mirror, "diff", fetched.mergeBase, fetched.ref), /int z;/);
+  assert.equal((await prepareReviewContext(optionsFor(fixture, ["--head", head]))).status, "ready", "nothing was marked reviewed");
 });

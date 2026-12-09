@@ -17,6 +17,7 @@ Versions 1 to 3 ran a feature-delivery pipeline on synced Paperclip issues. Vers
 | Reviewer | `codex_local`, `cli` engine, `gpt-6.2-astra`, high effort | CI finished on an open, non-draft human pull request; a comment that mentions the App | One review with inline findings, the `AI review` check on the App's own pull requests, a raised `risk-tier:` label |
 | QA Engineer | `codex_local`, `cli` engine, `gpt-6.2-sol`, medium effort | A `type:` label from the issue-type workflow on a maintainer's issue; `status: acknowledged` from a maintainer on an external issue; the reporter's reply on an issue awaiting feedback | One triage comment, `status:` and `closed:` labels, closing questions, duplicates and already-fixed reports, a failing reproduction test on `cliponaut/issue-<issue>` |
 | Engineer | `claude_local`, `cli` engine, `claude-opus-5-5`, medium effort, confined to its workspace and the review cache | `status: validated` on an issue; CI, reviews and comments on its own pull requests | Commits on `cliponaut/issue-<issue>`, one pull request to the fix branch, replies to reviews |
+| Security Reviewer | `claude_local`, `cli` engine, `claude-fable-5-2`, high effort, on the Engineer's Claude subscription, confined to its workspace and its review cache | A pull request opened, reopened, marked ready or pushed to in one of the four private security repositories; a comment there that mentions the App | One review with inline findings on the security fix |
 | Steward | `codex_local`, `cli` engine, `gpt-6.2-sol`, medium effort | The `weekly-steward-report` routine, Mondays 08:00 Europe/Madrid | Closes abandoned feedback requests and external pull requests, requeues stalled agent work once, reminds the person a stalled item waits on |
 
 All run one at a time (`maxConcurrentRuns: 1`).
@@ -43,6 +44,15 @@ Nothing may wait on nobody, and nobody reads a weekly report, so the Steward tur
 - Runs `skills/micronaut-issue-triage/scripts/triage-context.mjs`, which reads the issue form, the reported version, what a bug report is missing, links (never run), security words, duplicate search queries, and the repository's latest release and fix branch from a blobless mirror. No model tokens are spent on this.
 - Takes one outcome per run: points a security report to `SECURITY.md`; answers and closes a question; closes a clear duplicate or an already-fixed report with the link; asks for missing details and labels `status: awaiting feedback`; or reproduces a bug with one failing test on `cliponaut/issue-<issue>` in the build sandbox and labels it `status: validated` (or closes it as `closed: cannot reproduce` when the test passes, deleting the branch), and labels other work `status: validated`. Feature requests are left to maintainers.
 - Never runs anything from a report on the host, never sets `type:` or `priority:` labels, and never touches pull requests.
+
+## What the Security Reviewer does
+
+- Reviews pull requests in `micronaut-core-security`, `micronaut-data-security`, `micronaut-security-cve` and `micronaut-servlet-security`, the private repositories where vulnerability fixes are prepared before disclosure. The Reviewer and the other agents skip private repositories.
+- Prepares the diff with the Reviewer's `review-context.mjs --private`: the script asks the plugin for a read-only token for that one repository (`get_repository_read_token`, plugin 0.39 or newer), fetches with it in a header, never prints it, and keeps a full mirror in `/paperclip/.cache/micronaut-security-review`. `--fetch-only` brings in the same fix's pull requests for other release branches to compare.
+- Checks, with skill `micronaut-security-review`, that the fix removes the root cause, holds against variants and bypasses (other pipelines, encodings and configurations), releases what it allocates, has a regression test that fails without it, is secure by default, matches its backports, and carries nothing else.
+- Posts one review on the head commit, `REQUEST_CHANGES` or `APPROVE` like the Reviewer. It changes no labels, creates no checks and requests no reviewers.
+- Keeps what it reads on the pull request: it reads the company memory but never writes to it, and mentions nothing from these repositories anywhere else.
+- Wakes on pull request events rather than finished CI, because these repositories run little or no CI on pull requests. It shares the Engineer's Claude subscription, and each runs one at a time, so at most two Claude runs share the subscription's limits.
 
 ## What the Reviewer does
 
@@ -116,6 +126,28 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
        "agentId": "<reviewer agent id>",
        "skipPrivateRepositories": true,
        "repositories": ["micronaut-projects/*"],
+       "excludedAuthors": ["cliponaut[bot]", "renovate[bot]", "dependabot[bot]", "micronaut-build"]
+     },
+     {
+       "id": "security-review",
+       "event": "pull_request",
+       "agentId": "<security reviewer agent id>",
+       "repositories": ["micronaut-projects/micronaut-core-security", "micronaut-projects/micronaut-data-security", "micronaut-projects/micronaut-security-cve", "micronaut-projects/micronaut-servlet-security"],
+       "excludedAuthors": ["micronaut-build"],
+       "excludedLabels": ["type: merge-up"]
+     },
+     {
+       "id": "ask-security-reviewer",
+       "event": "issue_comment",
+       "agentId": "<security reviewer agent id>",
+       "repositories": ["micronaut-projects/micronaut-core-security", "micronaut-projects/micronaut-data-security", "micronaut-projects/micronaut-security-cve", "micronaut-projects/micronaut-servlet-security"],
+       "excludedAuthors": ["cliponaut[bot]", "renovate[bot]", "dependabot[bot]", "micronaut-build"]
+     },
+     {
+       "id": "ask-security-reviewer-inline",
+       "event": "pull_request_review_comment",
+       "agentId": "<security reviewer agent id>",
+       "repositories": ["micronaut-projects/micronaut-core-security", "micronaut-projects/micronaut-data-security", "micronaut-projects/micronaut-security-cve", "micronaut-projects/micronaut-servlet-security"],
        "excludedAuthors": ["cliponaut[bot]", "renovate[bot]", "dependabot[bot]", "micronaut-build"]
      },
      {
@@ -193,9 +225,9 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
    ]
    ```
 
-   The Reviewer's comment routes leave the Engineer's pull requests to the Engineer. A review with inline comments, or a reply in a review thread, arrives as one `pull_request_review` event, so the Engineer needs no route for single review comments. Maintainers' issues need no `status: acknowledged`: the `type:` label starts triage, and only external issues wait for a maintainer's acknowledgement. `addLabels` (plugin 0.31) marks an issue `status: in progress` as soon as the plugin wakes the QA Engineer or the Engineer on it, so people see that Cliponaut is on it (GitHub Apps cannot be assignees); the QA Engineer removes it when its triage ends, and the Engineer keeps it while its pull request is open. `backlogPerDay` (plugin 0.25) feeds open items that predate the routes a few a day, newest first; the excluded `status:` labels keep issues that were already triaged out of it. The QA and Engineer routes start on the pilot repository; widen `repositories` to `micronaut-projects/*` once the pilot holds. Subscribe the App to *Issues* and *Pull request review* events too. Every route sets `skipPrivateRepositories`: the review and triage scripts and the build sandbox read repositories through anonymous public clones, so they cannot work on private ones. `approve-fork-ci` wakes the Reviewer when a first-time contributor's fork CI waits for approval: it approves the runs when the plugin's fixed gate and its own reading of the diff find nothing that could do harm in CI, and otherwise asks the code owners in one comment.
+   The Reviewer's comment routes leave the Engineer's pull requests to the Engineer. A review with inline comments, or a reply in a review thread, arrives as one `pull_request_review` event, so the Engineer needs no route for single review comments. Maintainers' issues need no `status: acknowledged`: the `type:` label starts triage, and only external issues wait for a maintainer's acknowledgement. `addLabels` (plugin 0.31) marks an issue `status: in progress` as soon as the plugin wakes the QA Engineer or the Engineer on it, so people see that Cliponaut is on it (GitHub Apps cannot be assignees); the QA Engineer removes it when its triage ends, and the Engineer keeps it while its pull request is open. `backlogPerDay` (plugin 0.25) feeds open items that predate the routes a few a day, newest first; the excluded `status:` labels keep issues that were already triaged out of it. The QA and Engineer routes start on the pilot repository; widen `repositories` to `micronaut-projects/*` once the pilot holds. Subscribe the App to *Issues* and *Pull request review* events too. Every route but the Security Reviewer's sets `skipPrivateRepositories`: the review and triage scripts and the build sandbox read repositories through anonymous public clones, so they cannot work on private ones. The Security Reviewer's routes list its four private repositories by name, and the plugin config lists the same four in `githubReadTokenRepositoriesByCompanyId` (`{ "<company id>": ["micronaut-projects/micronaut-core-security", ...] }`), so its script can fetch them; no other repository gets a read token. `approve-fork-ci` wakes the Reviewer when a first-time contributor's fork CI waits for approval: it approves the runs when the plugin's fixed gate and its own reading of the diff find nothing that could do harm in CI, and otherwise asks the code owners in one comment.
 
-5. Give each agent a tool-access grant for the plugin tools listed for it in `skills/paperclip-plugin-tools/SKILL.md`, and nothing else.
+5. Give each agent a tool-access grant for the plugin tools listed for it in `skills/paperclip-plugin-tools/SKILL.md`, and nothing else. Bind the Security Reviewer's `CLAUDE_CODE_OAUTH_TOKEN` to the same company secret as the Engineer's (`CLAUDE_ENGINEER_OAUTH_TOKEN`); like the Engineer's, the binding is part of the adapter config, so set it again after every import.
 6. Mirror the labels into GitHub's issue Type and Status (plugin 0.33) with `githubIssueFieldsByCompanyId`. The labels stay what routes, release notes and agents read; the fields let people filter and plan in GitHub's own views, and no agent spends a run on them:
 
    ```json
