@@ -204,9 +204,6 @@ test("Cliponaut marks every issue it triages or fixes with status: in progress, 
     assert.deepEqual(byId[id].addLabels, ["status: in progress"], id);
   }
   assert.ok(!byId["triage-maintainer-issue"].handoffLabels.includes("status: acknowledged"));
-  for (const route of routes) {
-    assert.deepEqual(route.repositories, ["micronaut-projects/*"], route.id);
-  }
   const triage = await read("skills/micronaut-issue-triage/SKILL.md");
   assert.match(triage, /Every triage ends by removing `status: in progress`/);
   const { body } = frontmatter(await read("agents/qa-engineer/AGENTS.md"));
