@@ -17,11 +17,11 @@ function frontmatter(markdown) {
 
 test("the package holds only the event-driven roster", async () => {
   const paperclip = YAML.parse(await read(".paperclip.yaml"));
-  assert.deepEqual(Object.keys(paperclip.agents), ["reviewer", "qa-engineer", "engineer", "steward"]);
+  assert.deepEqual(Object.keys(paperclip.agents), ["reviewer", "qa-engineer", "engineer", "security-reviewer", "steward"]);
   assert.deepEqual(Object.keys(paperclip.routines), ["weekly-steward-report"], "only the Steward's weekly report runs on a schedule; the rest wakes from GitHub events");
   assert.deepEqual(paperclip.routines["weekly-steward-report"].triggers.map((trigger) => trigger.cronExpression), ["0 8 * * 1"]);
   assert.equal(paperclip.tasks, undefined, "no Paperclip issues back the work");
-  assert.deepEqual((await readdir(new URL("agents/", root))).sort(), ["engineer", "qa-engineer", "reviewer", "steward"]);
+  assert.deepEqual((await readdir(new URL("agents/", root))).sort(), ["engineer", "qa-engineer", "reviewer", "security-reviewer", "steward"]);
   assert.deepEqual((await readdir(new URL("tasks/", root))).sort(), ["weekly-steward-report"]);
   // Paperclip's import turns every AGENTS.md in the package into an agent, so repository
   // instructions must not use that name.
@@ -50,7 +50,7 @@ test("the Reviewer runs on Codex at high effort and names its model on GitHub", 
 test("the Reviewer's skills are the review skill and the plugin tool client", async () => {
   const { data } = frontmatter(await read("agents/reviewer/AGENTS.md"));
   assert.deepEqual(data.skills, ["micronaut-pr-review", "paperclip-plugin-tools"]);
-  assert.deepEqual((await readdir(new URL("skills/", root))).sort(), ["micronaut-agent-branch", "micronaut-bugfix", "micronaut-issue-triage", "micronaut-pr-review", "micronaut-steward", "paperclip-plugin-tools"]);
+  assert.deepEqual((await readdir(new URL("skills/", root))).sort(), ["micronaut-agent-branch", "micronaut-bugfix", "micronaut-issue-triage", "micronaut-pr-review", "micronaut-security-review", "micronaut-steward", "paperclip-plugin-tools"]);
 });
 
 test("the Reviewer approves held fork CI only behind the plugin gate and its own read, else asks the code owners", async () => {
@@ -61,7 +61,7 @@ test("the Reviewer approves held fork CI only behind the plugin gate and its own
   assert.match(body, /@-mention the users the repository's `CODEOWNERS` lists for the changed paths/);
   assert.match(body, /Never approve the pull request itself/);
   const tools = await read("skills/paperclip-plugin-tools/SKILL.md");
-  assert.match(tools.split("\n").find((line) => line.startsWith("| `approve_pull_request_workflows`")), /\| yes \| \| \| \|$/);
+  assert.match(tools.split("\n").find((line) => line.startsWith("| `approve_pull_request_workflows`")), /\| yes \| \| \| \| \|$/);
   const readme = await read("README.md");
   assert.match(readme, /"id": "approve-fork-ci",\n\s+"event": "ci_approval_requested",\n\s+"agentId": "<reviewer agent id>"/);
 });
@@ -191,7 +191,7 @@ test("the Engineer keeps status: in progress on the issues it takes and clears i
   const { body } = frontmatter(await read("agents/engineer/AGENTS.md"));
   assert.match(body, /The only label you change on an issue is `status: in progress`/);
   const tools = await read("skills/paperclip-plugin-tools/SKILL.md");
-  assert.match(tools.split("\n").find((line) => line.startsWith("| `update_issue`")), /\| yes \| yes \| yes \|$/);
+  assert.match(tools.split("\n").find((line) => line.startsWith("| `update_issue`")), /\| yes \| yes \| yes \| \|$/);
   const readme = await read("README.md");
   assert.match(readme, /"addLabels": \["status: in progress"\],\n\s+"handoffLabels": \["status: validated"\],\n\s+"excludedLabels": \["status: in progress"\]/);
 });
@@ -220,7 +220,7 @@ test("an infrastructure failure goes back to the backlog with retry_later instea
   const bugfix = await read("skills/micronaut-bugfix/SKILL.md");
   assert.match(bugfix, /remove `status: in progress`, call `retry_later`/);
   const tools = await read("skills/paperclip-plugin-tools/SKILL.md");
-  assert.match(tools, /\| `retry_later` \| .* \| \| yes \| yes \| \|/);
+  assert.match(tools, /\| `retry_later` \| .* \| \| yes \| yes \| \| \|/);
 });
 
 test("a wrong Gradle task or project path is the QA Engineer's own mistake to fix, not a result", async () => {
@@ -309,7 +309,7 @@ test("every route in the README targets a declared event and the Engineer's foll
   for (const route of engineer.slice(1)) {
     assert.equal(route.ownPullRequestsOnly, true, route.id);
   }
-  for (const route of routes) {
+  for (const route of routes.filter((entry) => entry.agentId !== "<security reviewer agent id>")) {
     assert.equal(route.skipPrivateRepositories, true, `${route.id} skips private repositories`);
   }
   for (const route of routes.filter((entry) => entry.agentId === "<reviewer agent id>")) {
@@ -399,7 +399,7 @@ test("the Engineer asks maintainers to review and adds release boards once, neve
   const tools = await read("skills/paperclip-plugin-tools/SKILL.md");
   for (const tool of ["request_pull_request_reviewers", "list_organization_projects", "add_pull_request_to_project"]) {
     const engineerOnly = tool !== "request_pull_request_reviewers";
-    assert.match(tools, new RegExp("^\\| .*`" + tool + "`.*\\| " + (engineerOnly ? "" : "yes ") + "\\| \\| yes \\| \\|$", "m"), tool);
+    assert.match(tools, new RegExp("^\\| .*`" + tool + "`.*\\| " + (engineerOnly ? "" : "yes ") + "\\| \\| yes \\| \\| \\|$", "m"), tool);
   }
 });
 
@@ -431,4 +431,49 @@ test("the Steward never reminds maintainers about their own idle pull requests",
   const skill = await read("skills/micronaut-steward/SKILL.md");
   assert.doesNotMatch(skill, /maintainer-idle/);
   assert.match(skill, /never reminds a maintainer about their own idle pull request/);
+});
+
+test("the Security Reviewer reviews only the four private security repositories, on Fable through the Engineer's subscription", async () => {
+  const securityRepositories = ["micronaut-projects/micronaut-core-security", "micronaut-projects/micronaut-data-security", "micronaut-projects/micronaut-security-cve", "micronaut-projects/micronaut-servlet-security"];
+  const paperclip = YAML.parse(await read(".paperclip.yaml"));
+  const adapter = paperclip.agents["security-reviewer"].adapter;
+  assert.equal(adapter.type, "claude_local");
+  assert.equal(adapter.config.model, "claude-fable-5-2");
+  // Paperclip's claude_local sandbox refuses a writable path outside the run's workspace.
+  assert.deepEqual(adapter.config.filesystemExtraPaths.map((entry) => [entry.path, entry.access]), [
+    ["/paperclip/instances/default/skills", "ro"],
+  ]);
+  const { data, body } = frontmatter(await read("agents/security-reviewer/AGENTS.md"));
+  assert.deepEqual(data.skills, ["micronaut-security-review", "micronaut-pr-review", "paperclip-plugin-tools"]);
+  assert.match(body, /You run on `claude-fable-5-2`; pass that as `llmModel`/);
+  assert.match(body, /review-context\.mjs --private/);
+  assert.match(body, /--state-dir "\$PAPERCLIP_RUN_SCRATCH_DIR\/security-review"/);
+  assert.match(body, /there is no `--mark-reviewed` step/);
+  assert.match(body, /Never mention a vulnerability, an advisory id or a fix from these repositories anywhere else/);
+  assert.match(body, /You never write to it/);
+  assert.match(body, /Never change labels, request reviewers or create check runs/);
+  assert.match(body, /`event` is `REQUEST_CHANGES` when any finding is blocking, `APPROVE` otherwise/);
+
+  const readme = await read("README.md");
+  const routes = JSON.parse(readme.match(/4\. Add the routes[\s\S]*?```json\n([\s\S]*?)\n   ```/)[1]);
+  const security = routes.filter((route) => route.agentId === "<security reviewer agent id>");
+  assert.deepEqual(security.map((route) => [route.id, route.event]), [
+    ["security-review", "pull_request"],
+    ["ask-security-reviewer", "issue_comment"],
+    ["ask-security-reviewer-inline", "pull_request_review_comment"],
+  ]);
+  for (const route of security) {
+    assert.deepEqual(route.repositories, securityRepositories, `${route.id} names the security repositories, no wildcard`);
+    assert.notEqual(route.skipPrivateRepositories, true, route.id);
+    assert.equal(route.includeBotAuthors, undefined, `${route.id} skips bot pull requests`);
+  }
+
+  const tools = await read("skills/paperclip-plugin-tools/SKILL.md");
+  const granted = tools.split("\n")
+    .filter((line) => /^\| `/.test(line) && /\| (yes|recall only) \|$/.test(line))
+    .map((line) => line.split("|")[1].trim());
+  assert.deepEqual(granted, [
+    "`get_pull_request`", "`list_pull_request_review_threads`", "`submit_pull_request_review`", "`add_issue_comment`",
+    "`search_repository_items`", "`get_repository_read_token`", "`recall_memories`, `remember_memory`, `forget_memory`",
+  ]);
 });

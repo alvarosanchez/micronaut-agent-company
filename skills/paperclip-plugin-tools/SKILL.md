@@ -23,30 +23,31 @@ Exit codes: `0` success, `1` usage or environment error, `2` the gateway denied 
 
 Tools the agents of this company use, all with `repository` as `owner/repo`. Each agent's grant holds only its own column; a call to any other tool is denied.
 
-| Tool | Use | Reviewer | QA Engineer | Engineer | Steward |
-| --- | --- | --- | --- | --- | --- |
-| `get_pull_request` | State, draft flag, head SHA, base branch, labels, whether it comes from a fork, requested reviewers and teams, who approved | yes | yes | yes | yes |
-| `list_pull_request_files`, `get_pull_request_checks` | Changed files; check runs and their results | | | yes | yes |
-| `list_pull_request_review_threads` | Earlier findings and maintainer answers | yes | | yes | |
-| `reply_to_review_thread` | Answering a review thread on its own pull request | | | yes | |
-| `create_check_run`, `update_check_run` | The `AI review` check on the head of the App's own pull requests | yes | | | |
-| `submit_pull_request_review` | One review, `COMMENT`, `REQUEST_CHANGES` or `APPROVE` (needs `commitId`), with inline comments | yes | | | |
-| `add_pull_request_labels`, `remove_pull_request_labels` | Raising a `risk-tier:` label | yes | | | |
-| `approve_pull_request_workflows` | Approving a first-time contributor's held fork CI, behind the plugin's fixed gate | yes | | | |
-| `add_issue_comment` | A comment on a pull request or issue | yes | yes | yes | yes |
-| `get_issue`, `list_issue_comments` | The issue, its author's association, labels, assignees and comments | yes | yes | yes | yes |
-| `search_repository_items` | Duplicate candidates; pull requests that already fix an issue | | yes | yes | yes |
-| `update_issue` | Adding or removing `status:` and `closed:` labels, closing with a native reason; removing or restoring `status: in progress` | | yes | yes | yes |
-| `push_branch_files` | Commits on the issue's `cliponaut/issue-<issue>` branch; the Engineer's merges of the pull request's base (`mergeBranch`) | | yes | yes | |
-| `create_pull_request` | One pull request from `cliponaut/issue-<issue>` | | | yes | |
-| `request_pull_request_reviewers` | The Engineer asking the maintainers who know the issue to review its new pull request, once; the Reviewer asking the `reviewers` team on a T1 or T2 fork pull request | yes | | yes | |
-| `list_organization_projects`, `add_pull_request_to_project` | Adding the Engineer's new pull request to the Platform release boards, once | | | yes | |
-| `run_in_sandbox`, `get_sandbox_run` | Gradle tasks for a pushed commit in the build sandbox | | yes | yes | |
-| `delete_agent_branch` | Deleting your own `cliponaut/` branch when it is no longer needed (refused while an open pull request uses it) | | yes | yes | |
-| `retry_later` | Handing an issue back to the backlog after an infrastructure failure (at most 3 times per issue) | | yes | yes | |
-| `requeue_for_agent` | Waking another route's agent once on work that stalled with it | | | | yes |
-| `update_pull_request` | Closing an external pull request its author abandoned (only `state`) | | | | yes |
-| `recall_memories`, `remember_memory`, `forget_memory` | The company memory shared by all agents | yes | yes | yes | yes |
+| Tool | Use | Reviewer | QA Engineer | Engineer | Steward | Security Reviewer |
+| --- | --- | --- | --- | --- | --- | --- |
+| `get_pull_request` | State, draft flag, head SHA, base branch, labels, whether it comes from a fork, requested reviewers and teams, who approved | yes | yes | yes | yes | yes |
+| `list_pull_request_files`, `get_pull_request_checks` | Changed files; check runs and their results | | | yes | yes | |
+| `list_pull_request_review_threads` | Earlier findings and maintainer answers | yes | | yes | | yes |
+| `reply_to_review_thread` | Answering a review thread on its own pull request | | | yes | | |
+| `create_check_run`, `update_check_run` | The `AI review` check on the head of the App's own pull requests | yes | | | | |
+| `submit_pull_request_review` | One review, `COMMENT`, `REQUEST_CHANGES` or `APPROVE` (needs `commitId`), with inline comments | yes | | | | yes |
+| `add_pull_request_labels`, `remove_pull_request_labels` | Raising a `risk-tier:` label | yes | | | | |
+| `approve_pull_request_workflows` | Approving a first-time contributor's held fork CI, behind the plugin's fixed gate | yes | | | | |
+| `add_issue_comment` | A comment on a pull request or issue | yes | yes | yes | yes | yes |
+| `get_issue`, `list_issue_comments` | The issue, its author's association, labels, assignees and comments | yes | yes | yes | yes | |
+| `search_repository_items` | Duplicate candidates; pull requests that already fix an issue | | yes | yes | yes | yes |
+| `update_issue` | Adding or removing `status:` and `closed:` labels, closing with a native reason; removing or restoring `status: in progress` | | yes | yes | yes | |
+| `push_branch_files` | Commits on the issue's `cliponaut/issue-<issue>` branch; the Engineer's merges of the pull request's base (`mergeBranch`) | | yes | yes | | |
+| `create_pull_request` | One pull request from `cliponaut/issue-<issue>` | | | yes | | |
+| `request_pull_request_reviewers` | The Engineer asking the maintainers who know the issue to review its new pull request, once; the Reviewer asking the `reviewers` team on a T1 or T2 fork pull request | yes | | yes | | |
+| `list_organization_projects`, `add_pull_request_to_project` | Adding the Engineer's new pull request to the Platform release boards, once | | | yes | | |
+| `run_in_sandbox`, `get_sandbox_run` | Gradle tasks for a pushed commit in the build sandbox | | yes | yes | | |
+| `get_repository_read_token` | A read-only token for one private repository the plugin config lists; only the review context script calls it, and the token is never printed | | | | | yes |
+| `delete_agent_branch` | Deleting your own `cliponaut/` branch when it is no longer needed (refused while an open pull request uses it) | | yes | yes | | |
+| `retry_later` | Handing an issue back to the backlog after an infrastructure failure (at most 3 times per issue) | | yes | yes | | |
+| `requeue_for_agent` | Waking another route's agent once on work that stalled with it | | | | yes | |
+| `update_pull_request` | Closing an external pull request its author abandoned (only `state`) | | | | yes | |
+| `recall_memories`, `remember_memory`, `forget_memory` | The company memory shared by all agents | yes | yes | yes | yes | recall only |
 
 ## Parameters
 
@@ -63,6 +64,7 @@ Required first; `?` marks optional ones. `repository` is always `owner/repo`.
 - `get_issue`: `repository` string, `issueNumber` integer
 - `get_pull_request_checks`: `repository` string, `pullRequestNumber` integer
 - `get_pull_request`: `repository` string, `pullRequestNumber` integer
+- `get_repository_read_token`: `repository` string
 - `get_sandbox_run`: `runId` string, `waitSeconds?` integer
 - `list_issue_comments`: `repository` string, `issueNumber` integer
 - `list_organization_projects`: `organization` string, `query?` string, `includeClosed?` boolean, `limit?` integer

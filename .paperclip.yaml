@@ -61,6 +61,29 @@ agents:
     runtime:
       heartbeat:
         maxConcurrentRuns: 1
+  security-reviewer:
+    adapter:
+      type: claude_local
+      # Paperclip Runner rejects filesystemScope; the legacy runner runs the Bubblewrap workspace sandbox.
+      runner: legacy
+      config:
+        engine: cli
+        command: claude
+        model: claude-fable-5-2
+        effort: high
+        dangerouslySkipPermissions: true
+        filesystemScope: workspace
+        # Skill links in the prompt bundle point here; the sandbox doesn't mount them otherwise.
+        # Nothing else is writable outside the run's workspace, so the review keeps no state between
+        # runs: it reads what it reviewed from its own reviews on GitHub.
+        filesystemExtraPaths:
+          - path: /paperclip/instances/default/skills
+            access: ro
+        timeoutSec: 3600
+        graceSec: 20
+    runtime:
+      heartbeat:
+        maxConcurrentRuns: 1
   steward:
     adapter:
       type: codex_local

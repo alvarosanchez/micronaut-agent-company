@@ -10,9 +10,14 @@ import {
   classifyTarget,
   latestRelease,
   classifyPath,
+  fetchPullRequest,
+  fetchOwnReviewState,
+  fetchReadToken,
+  gitAuthEnvironment,
   markReviewed,
   parseArgs,
   prepareReviewContext,
+  reviewStateFromOwnReviews,
   splitDiff,
 } from "../skills/micronaut-pr-review/scripts/review-context.mjs";
 
@@ -243,4 +248,59 @@ test("a large diff is split between files into parts, and none is dropped", () =
   ]);
   assert.deepEqual(splitDiff("small", 1500), ["small"]);
   assert.deepEqual(splitDiff("", 1500), []);
+});
+
+test("private mode fetches with the plugin's read token in a header, takes its state from the App's reviews and checks the head out", async () => {
+  assert.deepEqual(gitAuthEnvironment("ghs_abc"), {
+    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_KEY_0: "http.https://github.com/.extraheader",
+    GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${Buffer.from("x-access-token:ghs_abc").toString("base64")}`,
+  });
+
+  const calls = [];
+  const answer = (payload) => async (...args) => { calls.push(args); return { stdout: JSON.stringify(payload) }; };
+  const options = parseArgs(["--repo", "micronaut-projects/micronaut-core-security", "--pr", "1", "--base", "5.2.x", "--private", "--plugin-tool", "/x/plugin-tool.mjs"]);
+  assert.equal(options.private, true);
+  assert.equal(await fetchReadToken(options, answer({ tool: "t", httpStatus: 200, result: { content: "Issued", data: { token: "ghs_1" } } })), "ghs_1");
+  assert.deepEqual(calls[0][1], ["/x/plugin-tool.mjs", "call", "paperclip-github-plugin:get_repository_read_token", "--params", '{"repository":"micronaut-projects/micronaut-core-security"}']);
+  await assert.rejects(
+    fetchReadToken(options, async () => { const error = new Error("exit 2"); error.stdout = JSON.stringify({ httpStatus: 200, result: { error: "not listed" } }); throw error; }),
+    /get_repository_read_token failed for micronaut-projects\/micronaut-core-security: not listed/,
+  );
+
+  assert.deepEqual(reviewStateFromOwnReviews([]), { head: undefined, reviews: 0 });
+  assert.deepEqual(reviewStateFromOwnReviews([
+    { state: "CHANGES_REQUESTED", commitId: "A".repeat(40) },
+    { state: "APPROVED", commitId: "b".repeat(40) },
+  ]), { head: "b".repeat(40), reviews: 2, conclusion: "success" });
+  const state = await fetchOwnReviewState(options, answer({ result: { data: { pullRequest: { ownReviews: [{ state: "COMMENTED", commitId: "c".repeat(40) }] } } } }));
+  assert.deepEqual(state, { head: "c".repeat(40), reviews: 1, conclusion: "neutral" });
+  assert.deepEqual(JSON.parse(calls.at(-1)[1][4]), { repository: "micronaut-projects/micronaut-core-security", pullRequestNumber: 1 });
+
+  const fixture = createOrigin();
+  const first = fixture.commit({ "src/main/java/io/micronaut/Foo.java": "class Foo { int y; }\n" }, "fix");
+  const context = await prepareReviewContext({ ...optionsFor(fixture, ["--private", "--head", first]), reviewState: reviewStateFromOwnReviews([]) });
+  assert.equal(context.status, "ready");
+  assert.equal(await readFile(path.join(context.tree, "src/main/java/io/micronaut/Foo.java"), "utf8"), "class Foo { int y; }\n", "the head is checked out for reading");
+  assert.doesNotMatch(sh(fixture.root, "--git-dir", context.mirror, "config", "--list"), /extraheader/i, "the mirror holds no credential");
+
+  const second = fixture.commit({ "src/main/java/io/micronaut/Bar.java": "class Bar {}\n" }, "more");
+  const fromGitHub = { ...optionsFor(fixture, ["--private"]), reviewState: reviewStateFromOwnReviews([{ state: "CHANGES_REQUESTED", commitId: first }]) };
+  const incremental = await prepareReviewContext(fromGitHub);
+  assert.equal(incremental.mode, "incremental", "the App's last reviewed commit stands in for the state file");
+  assert.equal(incremental.head, second);
+  assert.deepEqual(incremental.files.map((file) => file.path), ["src/main/java/io/micronaut/Bar.java"]);
+  assert.equal((await prepareReviewContext({ ...optionsFor(fixture, ["--private"]), reviewState: reviewStateFromOwnReviews([{ state: "APPROVED", commitId: second }]) })).status, "already_reviewed");
+  const many = Array.from({ length: 4 }, () => ({ state: "CHANGES_REQUESTED", commitId: first }));
+  assert.equal((await prepareReviewContext({ ...optionsFor(fixture, ["--private"]), reviewState: reviewStateFromOwnReviews(many) })).status, "budget_used");
+});
+
+test("--fetch-only writes a sibling pull request's whole diff without recording a review", async () => {
+  const fixture = createOrigin();
+  const head = fixture.commit({ "src/main/java/io/micronaut/Foo.java": "class Foo { int z; }\n" }, "backport");
+  const fetched = await fetchPullRequest(optionsFor(fixture, ["--fetch-only"]));
+  assert.equal(fetched.status, "fetched");
+  assert.equal(fetched.head, head);
+  assert.match(await readFile(fetched.diffPath, "utf8"), /int z;/);
+  assert.equal((await prepareReviewContext(optionsFor(fixture, ["--head", head]))).status, "ready", "nothing was marked reviewed");
 });
