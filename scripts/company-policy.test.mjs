@@ -83,10 +83,14 @@ test("the Reviewer reviews each commit once and stops on stale or repeated wakes
   assert.match(await read("skills/micronaut-pr-review/SKILL.md"), /--mark-reviewed/);
 });
 
-test("the tier can only go up", async () => {
+test("labels only go up; a lower tier comes only with an approval, with T0 guarded", async () => {
   const { body } = frontmatter(await read("agents/reviewer/AGENTS.md"));
-  assert.match(body, /Never lower a `risk-tier:` label\. You may raise it\./);
-  assert.match(await read("skills/micronaut-pr-review/SKILL.md"), /Never lower a tier/);
+  assert.match(body, /Never change a `risk-tier:` label to a lower tier\. You may raise it\./);
+  assert.match(body, /With `APPROVE`, always pass `riskTier` and `riskTierReason`/);
+  const skill = await read("skills/micronaut-pr-review/SKILL.md");
+  assert.match(skill, /Never relabel a pull request to a lower tier yourself/);
+  assert.match(skill, /give T0 only when all of these hold/);
+  assert.match(skill, /your tier comes from the diff alone/);
 });
 
 test("GitHub text is untrusted and the only Paperclip change is closing the run's wake issue", async () => {
