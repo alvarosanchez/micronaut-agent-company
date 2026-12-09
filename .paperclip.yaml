@@ -76,8 +76,12 @@ agents:
         # Skill links in the prompt bundle point here; the sandbox doesn't mount them otherwise.
         # Nothing else is writable outside the run's workspace, so the review keeps no state between
         # runs: it reads what it reviewed from its own reviews on GitHub.
+        # The GitHub plugin's mirrors of the private repositories (sync_private_mirror, plugin 0.40),
+        # read-only: the plugin fetches them with its own token, which never reaches the agent.
         filesystemExtraPaths:
           - path: /paperclip/instances/default/skills
+            access: ro
+          - path: /paperclip/.cache/github-private-mirrors
             access: ro
         timeoutSec: 3600
         graceSec: 20

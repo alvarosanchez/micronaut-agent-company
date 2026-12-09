@@ -445,6 +445,7 @@ test("the Security Reviewer reviews only the four private security repositories,
   // Paperclip's claude_local sandbox refuses a writable path outside the run's workspace.
   assert.deepEqual(adapter.config.filesystemExtraPaths.map((entry) => [entry.path, entry.access]), [
     ["/paperclip/instances/default/skills", "ro"],
+    ["/paperclip/.cache/github-private-mirrors", "ro"],
   ]);
   const { data, body } = frontmatter(await read("agents/security-reviewer/AGENTS.md"));
   assert.deepEqual(data.skills, ["micronaut-security-review", "micronaut-pr-review", "paperclip-plugin-tools"]);
@@ -477,6 +478,6 @@ test("the Security Reviewer reviews only the four private security repositories,
     .map((line) => line.split("|")[1].trim());
   assert.deepEqual(granted, [
     "`get_pull_request`", "`list_pull_request_review_threads`", "`submit_pull_request_review`", "`add_issue_comment`",
-    "`search_repository_items`", "`get_repository_read_token`", "`recall_memories`, `remember_memory`, `forget_memory`",
+    "`search_repository_items`", "`sync_private_mirror`", "`recall_memories`, `remember_memory`, `forget_memory`",
   ]);
 });

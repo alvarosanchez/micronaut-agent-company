@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Prepares what the Reviewer reads for one pull request, with no model call and no GitHub token
-// (with --private, a read-only token the script fetches with and never prints):
+// (with --private, it reads from the GitHub plugin's read-only mirror of the repository):
 // a blobless mirror of the repository, the diff to review (only the change since the last
 // reviewed commit when that is safe), lock files and generated files left out, a per-file area
 // summary, and the diff split into parts that each fit one read. `--mark-reviewed` records the reviewed head so
@@ -16,8 +16,10 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 const here = path.dirname(fileURLToPath(import.meta.url));
-/** Extra git environment: the read token's header in --private mode, nothing otherwise. */
-let gitAuthEnv = {};
+/** Extra git environment: in --private mode, trust the plugin's mirror (owned by the plugin worker). */
+let privateGitEnv = {};
+/** How long --private waits for the plugin's mirror to finish syncing. */
+export const PRIVATE_MIRROR_TIMEOUT_MS = 30 * 60 * 1000;
 
 /**
  * Largest diff part, in characters. It bounds how much of the diff the Reviewer reads at once so a
@@ -52,8 +54,9 @@ const USAGE = `Usage:
 Options:
   --state-dir <dir>    Mirror and state location (default: $MICRONAUT_REVIEW_STATE_DIR or ~/.cache/micronaut-pr-review)
   --remote-url <url>   Clone source (default: https://github.com/<repo>.git)
-  --private            The repository is private: fetch with a read-only token from the GitHub
-                       plugin's get_repository_read_token (never printed), take the reviewed commit
+  --private            The repository is private: bring the GitHub plugin's read-only mirror up to
+                       date (sync_private_mirror; no token reaches this script) and read from it,
+                       which the sandbox must mount read-only, take the reviewed commit
                        and the review count from the App's own reviews (get_pull_request) instead of
                        the state directory, and check the head out into <state-dir>/tree, because
                        git calls outside this script cannot fetch missing blobs
@@ -221,7 +224,7 @@ async function git(gitDir, args, { allowFailure = false } = {}) {
   try {
     const { stdout } = await run("git", ["--git-dir", gitDir, ...args], {
       maxBuffer: 256 * 1024 * 1024,
-      env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...gitAuthEnv },
+      env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...privateGitEnv },
     });
     return stdout;
   } catch (error) {
@@ -236,8 +239,13 @@ async function ensureMirror(options) {
     await mkdir(gitDir, { recursive: true });
     await run("git", ["init", "--bare", "--quiet", gitDir]);
     await git(gitDir, ["remote", "add", "origin", options.remoteUrl]);
-    await git(gitDir, ["config", "remote.origin.promisor", "true"]);
-    await git(gitDir, ["config", "remote.origin.partialclonefilter", "blob:none"]);
+    if (options.privateMirror) {
+      // Every object is already in the plugin's mirror: borrow them instead of copying.
+      await writeFile(path.join(gitDir, "objects", "info", "alternates"), `${path.join(options.privateMirror, "objects")}\n`, "utf8");
+    } else {
+      await git(gitDir, ["config", "remote.origin.promisor", "true"]);
+      await git(gitDir, ["config", "remote.origin.partialclonefilter", "blob:none"]);
+    }
   }
   return gitDir;
 }
@@ -252,17 +260,9 @@ export function findPluginTool(skillsDirectory = path.resolve(here, "../..")) {
   throw new Error(`No paperclip-plugin-tools skill next to this one in ${skillsDirectory}. Pass --plugin-tool <path>.`);
 }
 
-/**
- * Git environment that sends a read-only token for the repository on every request to github.com,
- * without writing it into the mirror's config or a command line.
- */
-export function gitAuthEnvironment(token) {
-  const basic = Buffer.from(`x-access-token:${token}`).toString("base64");
-  return {
-    GIT_CONFIG_COUNT: "1",
-    GIT_CONFIG_KEY_0: "http.https://github.com/.extraheader",
-    GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${basic}`,
-  };
+/** Git environment that lets this script read the plugin's mirror, which another user may own. */
+export function privateMirrorGitEnvironment(mirrorPath) {
+  return { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "safe.directory", GIT_CONFIG_VALUE_0: mirrorPath };
 }
 
 async function callPluginTool(options, tool, params, call) {
@@ -285,13 +285,24 @@ async function callPluginTool(options, tool, params, call) {
   return data;
 }
 
-/** Asks the GitHub plugin for a read token for a private repository. The token is never printed. */
-export async function fetchReadToken(options, call = run) {
-  const token = (await callPluginTool(options, "get_repository_read_token", { repository: options.repo }, call)).token;
-  if (typeof token !== "string" || !token) {
-    throw new Error(`get_repository_read_token failed for ${options.repo}: no token in the answer`);
+/**
+ * Asks the GitHub plugin to bring its mirror of a private repository up to date and returns the
+ * mirror's path. The plugin fetches with its own token; this script never sees one.
+ */
+export async function syncPrivateMirror(options, call = run, { timeoutMs = PRIVATE_MIRROR_TIMEOUT_MS, now = Date.now } = {}) {
+  const deadline = now() + timeoutMs;
+  for (;;) {
+    const state = await callPluginTool(options, "sync_private_mirror", { repository: options.repo, waitSeconds: 20 }, call);
+    if (state.status === "ready" && typeof state.mirrorPath === "string" && path.isAbsolute(state.mirrorPath)) {
+      return state.mirrorPath;
+    }
+    if (state.status === "failed" || state.status !== "syncing") {
+      throw new Error(`sync_private_mirror failed for ${options.repo}: ${state.error ?? `status ${state.status}`}`);
+    }
+    if (now() >= deadline) {
+      throw new Error(`sync_private_mirror for ${options.repo} was still syncing after ${Math.round(timeoutMs / 60000)} minutes`);
+    }
   }
-  return token;
 }
 
 /**
@@ -319,7 +330,7 @@ async function fetchRefs(gitDir, options) {
   // Two runs can fetch into one mirror at once; a ref lock conflict clears on a retry.
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      await git(gitDir, ["fetch", "--quiet", "--no-tags", "--filter=blob:none", "origin", ...refspecs]);
+      await git(gitDir, ["fetch", "--quiet", "--no-tags", ...(options.privateMirror ? [] : ["--filter=blob:none"]), "origin", ...refspecs]);
       return;
     } catch (error) {
       lastError = error;
@@ -402,7 +413,7 @@ async function checkoutTree(gitDir, commit, directory) {
   // read-tree -u fetches the missing blobs in one batch; checkout-index would fetch them one by one.
   await run("git", ["--git-dir", gitDir, "--work-tree", directory, "read-tree", "-u", "--reset", commit], {
     maxBuffer: 64 * 1024 * 1024,
-    env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_INDEX_FILE: index, ...gitAuthEnv },
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_INDEX_FILE: index, ...privateGitEnv },
   });
   return directory;
 }
@@ -580,7 +591,9 @@ async function main() {
     process.exit(2);
   }
   if (options.private) {
-    gitAuthEnv = gitAuthEnvironment(await fetchReadToken(options));
+    options.privateMirror = await syncPrivateMirror(options);
+    options.remoteUrl = options.privateMirror;
+    privateGitEnv = privateMirrorGitEnvironment(options.privateMirror);
     if (!options.fetchOnly) options.reviewState = await fetchOwnReviewState(options);
   }
   const result = options.markReviewed
