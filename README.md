@@ -119,6 +119,7 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
        "skipPrivateRepositories": true,
        "repositories": ["micronaut-projects/*"],
        "pullRequestsOnly": true,
+       "followUp": true,
        "excludedAuthors": ["cliponaut[bot]", "renovate[bot]", "dependabot[bot]", "micronaut-build"]
      },
      {
@@ -128,6 +129,7 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
        "skipPrivateRepositories": true,
        "repositories": ["micronaut-projects/*"],
        "pullRequestsOnly": true,
+       "followUp": true,
        "excludedAuthors": ["cliponaut[bot]", "renovate[bot]", "dependabot[bot]", "micronaut-build"]
      },
      {
@@ -144,6 +146,7 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
        "agentId": "<security reviewer agent id>",
        "repositories": ["micronaut-projects/micronaut-core-security", "micronaut-projects/micronaut-data-security", "micronaut-projects/micronaut-security-cve", "micronaut-projects/micronaut-servlet-security"],
        "pullRequestsOnly": true,
+       "followUp": true,
        "excludedAuthors": ["cliponaut[bot]", "renovate[bot]", "dependabot[bot]", "micronaut-build"]
      },
      {
@@ -152,6 +155,7 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
        "agentId": "<security reviewer agent id>",
        "repositories": ["micronaut-projects/micronaut-core-security", "micronaut-projects/micronaut-data-security", "micronaut-projects/micronaut-security-cve", "micronaut-projects/micronaut-servlet-security"],
        "pullRequestsOnly": true,
+       "followUp": true,
        "excludedAuthors": ["cliponaut[bot]", "renovate[bot]", "dependabot[bot]", "micronaut-build"]
      },
      {
@@ -187,6 +191,28 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
        "requireMention": false,
        "requiredLabels": ["status: awaiting feedback"],
        "maxWakesPerExternalAuthorPerDay": 5
+     },
+     {
+       "id": "follow-up-triage",
+       "event": "issue_comment",
+       "agentId": "<qa engineer agent id>",
+       "skipPrivateRepositories": true,
+       "repositories": ["micronaut-projects/*"],
+       "issuesOnly": true,
+       "followUp": true,
+       "excludedLabels": ["status: validated", "status: awaiting feedback"],
+       "excludedAuthors": ["renovate[bot]", "dependabot[bot]", "micronaut-build"]
+     },
+     {
+       "id": "follow-up-fix",
+       "event": "issue_comment",
+       "agentId": "<engineer agent id>",
+       "skipPrivateRepositories": true,
+       "repositories": ["micronaut-projects/*"],
+       "issuesOnly": true,
+       "followUp": true,
+       "requiredLabels": ["status: validated"],
+       "excludedAuthors": ["renovate[bot]", "dependabot[bot]", "micronaut-build"]
      },
      {
        "id": "fix-validated-issue",
@@ -229,7 +255,7 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
    ]
    ```
 
-   The Reviewer's comment routes leave the Engineer's pull requests to the Engineer, and `pullRequestsOnly` (plugin 0.41) keeps them off plain issues, where the Reviewer has nothing to do. A review with inline comments, or a reply in a review thread, arrives as one `pull_request_review` event, so the Engineer needs no route for single review comments. Maintainers' issues need no `status: acknowledged`: the `type:` label starts triage, and only external issues wait for a maintainer's acknowledgement. `addLabels` (plugin 0.31) marks an issue `status: in progress` as soon as the plugin wakes the QA Engineer or the Engineer on it, so people see that Cliponaut is on it (GitHub Apps cannot be assignees); the QA Engineer removes it when its triage ends, and the Engineer keeps it while its pull request is open. `backlogPerDay` (plugin 0.25) feeds open items that predate the routes a few a day, newest first; the excluded `status:` labels keep issues that were already triaged out of it. The QA and Engineer routes cover every public repository of micronaut-projects; the pilot on micronaut-serialization ended on 2026-12-09. Subscribe the App to *Issues* and *Pull request review* events too. Every route but the Security Reviewer's sets `skipPrivateRepositories`: the review and triage scripts and the build sandbox read repositories through anonymous public clones, so they cannot work on private ones. The Security Reviewer's routes list its four private repositories by name, and the plugin config lists the same four in `githubReadTokenRepositoriesByCompanyId` (`{ "<company id>": ["micronaut-projects/micronaut-core-security", ...] }`), so the plugin mirrors them; no other repository is mirrored. `approve-fork-ci` wakes the Reviewer when a first-time contributor's fork CI waits for approval: it approves the runs when the plugin's fixed gate and its own reading of the diff find nothing that could do harm in CI, and otherwise asks the code owners in one comment.
+   The Reviewer's comment routes leave the Engineer's pull requests to the Engineer, and `pullRequestsOnly` (plugin 0.41) keeps them off plain issues, where the Reviewer has nothing to do. `followUp` (plugin 0.41) lets maintainers talk to the agents without mentioning them: any comment from a person with write access on a pull request the Reviewer already reviewed, or an issue the QA Engineer or the Engineer already commented on, wakes that agent, which reads it as a maintainer's direction within its rules and writes nothing when the comment is not for it. A mention of the App still works on any item. `follow-up-triage` takes issues that are not validated (an issue awaiting feedback stays with `triage-feedback`), and `follow-up-fix` validated ones, such as an issue where the Engineer stopped to ask a maintainer which branch a fix belongs on. A review with inline comments, or a reply in a review thread, arrives as one `pull_request_review` event, so the Engineer needs no route for single review comments. Maintainers' issues need no `status: acknowledged`: the `type:` label starts triage, and only external issues wait for a maintainer's acknowledgement. `addLabels` (plugin 0.31) marks an issue `status: in progress` as soon as the plugin wakes the QA Engineer or the Engineer on it, so people see that Cliponaut is on it (GitHub Apps cannot be assignees); the QA Engineer removes it when its triage ends, and the Engineer keeps it while its pull request is open. `backlogPerDay` (plugin 0.25) feeds open items that predate the routes a few a day, newest first; the excluded `status:` labels keep issues that were already triaged out of it. The QA and Engineer routes cover every public repository of micronaut-projects; the pilot on micronaut-serialization ended on 2026-12-09. Subscribe the App to *Issues* and *Pull request review* events too. Every route but the Security Reviewer's sets `skipPrivateRepositories`: the review and triage scripts and the build sandbox read repositories through anonymous public clones, so they cannot work on private ones. The Security Reviewer's routes list its four private repositories by name, and the plugin config lists the same four in `githubReadTokenRepositoriesByCompanyId` (`{ "<company id>": ["micronaut-projects/micronaut-core-security", ...] }`), so the plugin mirrors them; no other repository is mirrored. `approve-fork-ci` wakes the Reviewer when a first-time contributor's fork CI waits for approval: it approves the runs when the plugin's fixed gate and its own reading of the diff find nothing that could do harm in CI, and otherwise asks the code owners in one comment.
 
 5. Give each agent a tool-access grant for the plugin tools listed for it in `skills/paperclip-plugin-tools/SKILL.md`, and nothing else. Bind the Security Reviewer's `CLAUDE_CODE_OAUTH_TOKEN` to the same company secret as the Engineer's (`CLAUDE_ENGINEER_OAUTH_TOKEN`); like the Engineer's, the binding is part of the adapter config, so set it again after every import.
 6. Mirror the labels into GitHub's issue Type and Status (plugin 0.33) with `githubIssueFieldsByCompanyId`. The labels stay what routes, release notes and agents read; the fields let people filter and plan in GitHub's own views, and no agent spends a run on them:

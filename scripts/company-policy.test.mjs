@@ -307,10 +307,17 @@ test("every route in the README targets a declared event and the Engineer's foll
   const readme = await read("README.md");
   const routes = JSON.parse(readme.match(/4\. Add the routes[\s\S]*?```json\n([\s\S]*?)\n   ```/)[1]);
   const engineer = routes.filter((route) => route.agentId === "<engineer agent id>");
-  assert.deepEqual(engineer.map((route) => route.id), ["fix-validated-issue", "fix-ci", "fix-review", "fix-comment"]);
-  assert.deepEqual(engineer[0].handoffLabels, ["status: validated"]);
-  for (const route of engineer.slice(1)) {
+  assert.deepEqual(engineer.map((route) => route.id), ["follow-up-fix", "fix-validated-issue", "fix-ci", "fix-review", "fix-comment"]);
+  assert.deepEqual(engineer[0].requiredLabels, ["status: validated"], "maintainers talk to the Engineer only on validated issues");
+  assert.equal(engineer[0].issuesOnly, true);
+  assert.deepEqual(engineer[1].handoffLabels, ["status: validated"]);
+  for (const route of engineer.slice(2)) {
     assert.equal(route.ownPullRequestsOnly, true, route.id);
+  }
+  for (const route of routes.filter((entry) => entry.event === "issue_comment" || entry.event === "pull_request_review_comment")) {
+    if (route.ownPullRequestsOnly || route.requireMention === false) continue;
+    assert.equal(route.followUp, true, `${route.id}: maintainers need no mention`);
+    assert.ok(route.issuesOnly || route.pullRequestsOnly, `${route.id} takes issues or pull requests, not both`);
   }
   for (const route of routes.filter((entry) => entry.agentId !== "<security reviewer agent id>")) {
     assert.equal(route.skipPrivateRepositories, true, `${route.id} skips private repositories`);
