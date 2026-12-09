@@ -488,3 +488,14 @@ test("the Security Reviewer reviews only the four private security repositories,
     "`search_repository_items`", "`sync_private_mirror`", "`recall_memories`, `remember_memory`, `forget_memory`",
   ]);
 });
+
+test("the Engineer links a pull request that already fixes the issue, and fixes the issue itself when one only covers part", async () => {
+  const skill = await read("skills/micronaut-bugfix/SKILL.md");
+  assert.match(skill, /It covers everything the issue asks: it gets no fix from you\. When its description has no closing keyword/);
+  assert.match(skill, /one line `Fixes #<issue>` added at the top, changing nothing else/);
+  assert.match(skill, /It covers only part of the issue, or none of what the acceptance check needs: fix the issue yourself, completely, in your own pull request/);
+  const { body } = frontmatter(await read("agents/engineer/AGENTS.md"));
+  assert.match(body, /The one exception: when another open pull request fully covers a validated issue/);
+  const tools = await read("skills/paperclip-plugin-tools/SKILL.md");
+  assert.match(tools.split("\n").find((line) => line.startsWith("| `update_pull_request`")), /\| \| \| yes \| yes \| \|$/);
+});

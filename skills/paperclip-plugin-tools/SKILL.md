@@ -46,7 +46,7 @@ Tools the agents of this company use, all with `repository` as `owner/repo`. Eac
 | `delete_agent_branch` | Deleting your own `cliponaut/` branch when it is no longer needed (refused while an open pull request uses it) | | yes | yes | | |
 | `retry_later` | Handing an issue back to the backlog after an infrastructure failure (at most 3 times per issue) | | yes | yes | | |
 | `requeue_for_agent` | Waking another route's agent once on work that stalled with it | | | | yes | |
-| `update_pull_request` | Closing an external pull request its author abandoned (only `state`) | | | | yes | |
+| `update_pull_request` | Closing an external pull request its author abandoned (only `state`); adding `Fixes #<issue>` to another pull request that fully covers a validated issue (only `body`) | | | yes | yes | |
 | `recall_memories`, `remember_memory`, `forget_memory` | The company memory shared by all agents | yes | yes | yes | yes | recall only |
 
 ## Parameters
