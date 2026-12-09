@@ -125,7 +125,7 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
        "skipPrivateRepositories": true,
        "repositories": ["micronaut-projects/micronaut-serialization"],
        "authorTrust": "maintainer",
-       "addLabels": ["status: acknowledged"],
+       "addLabels": ["status: in progress"],
        "handoffLabels": ["type: bug", "type: regression", "type: docs", "type: dependency-upgrade", "type: task", "type: question"],
        "excludedLabels": ["status: awaiting feedback", "status: awaiting validation", "status: validated", "status: in progress"],
        "backlogPerDay": 3
@@ -137,6 +137,7 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
        "skipPrivateRepositories": true,
        "repositories": ["micronaut-projects/micronaut-serialization"],
        "authorTrust": "external",
+       "addLabels": ["status: in progress"],
        "handoffLabels": ["status: acknowledged"],
        "excludedLabels": ["status: awaiting feedback", "status: awaiting validation", "status: validated", "status: in progress"],
        "backlogPerDay": 2
@@ -157,6 +158,7 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
        "agentId": "<engineer agent id>",
        "skipPrivateRepositories": true,
        "repositories": ["micronaut-projects/micronaut-serialization"],
+       "addLabels": ["status: in progress"],
        "handoffLabels": ["status: validated"],
        "excludedLabels": ["status: in progress"],
        "backlogPerDay": 1
@@ -191,7 +193,7 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
    ]
    ```
 
-   The Reviewer's comment routes leave the Engineer's pull requests to the Engineer. A review with inline comments, or a reply in a review thread, arrives as one `pull_request_review` event, so the Engineer needs no route for single review comments. `addLabels` (plugin 0.31) marks maintainers' issues `status: acknowledged` when triage starts, like external issues a maintainer acknowledged. `backlogPerDay` (plugin 0.25) feeds open items that predate the routes a few a day, newest first; the excluded `status:` labels keep issues that were already triaged out of it. The QA and Engineer routes start on the pilot repository; widen `repositories` to `micronaut-projects/*` once the pilot holds. Subscribe the App to *Issues* and *Pull request review* events too. Every route sets `skipPrivateRepositories`: the review and triage scripts and the build sandbox read repositories through anonymous public clones, so they cannot work on private ones. `approve-fork-ci` wakes the Reviewer when a first-time contributor's fork CI waits for approval: it approves the runs when the plugin's fixed gate and its own reading of the diff find nothing that could do harm in CI, and otherwise asks the code owners in one comment.
+   The Reviewer's comment routes leave the Engineer's pull requests to the Engineer. A review with inline comments, or a reply in a review thread, arrives as one `pull_request_review` event, so the Engineer needs no route for single review comments. Maintainers' issues need no `status: acknowledged`: the `type:` label starts triage, and only external issues wait for a maintainer's acknowledgement. `addLabels` (plugin 0.31) marks an issue `status: in progress` as soon as the plugin wakes the QA Engineer or the Engineer on it, so people see that Cliponaut is on it (GitHub Apps cannot be assignees); the QA Engineer removes it when its triage ends, and the Engineer keeps it while its pull request is open. `backlogPerDay` (plugin 0.25) feeds open items that predate the routes a few a day, newest first; the excluded `status:` labels keep issues that were already triaged out of it. The QA and Engineer routes start on the pilot repository; widen `repositories` to `micronaut-projects/*` once the pilot holds. Subscribe the App to *Issues* and *Pull request review* events too. Every route sets `skipPrivateRepositories`: the review and triage scripts and the build sandbox read repositories through anonymous public clones, so they cannot work on private ones. `approve-fork-ci` wakes the Reviewer when a first-time contributor's fork CI waits for approval: it approves the runs when the plugin's fixed gate and its own reading of the diff find nothing that could do harm in CI, and otherwise asks the code owners in one comment.
 
 5. Give each agent a tool-access grant for the plugin tools listed for it in `skills/paperclip-plugin-tools/SKILL.md`, and nothing else.
 6. Mirror the labels into GitHub's issue Type and Status (plugin 0.33) with `githubIssueFieldsByCompanyId`. The labels stay what routes, release notes and agents read; the fields let people filter and plan in GitHub's own views, and no agent spends a run on them:
