@@ -503,3 +503,15 @@ test("the Engineer links a pull request that already fixes the issue, and fixes 
   const tools = await read("skills/paperclip-plugin-tools/SKILL.md");
   assert.match(tools.split("\n").find((line) => line.startsWith("| `update_pull_request`")), /\| \| \| yes \| yes \| \|$/);
 });
+
+test("the Reviewer reviews drafts on every push and is not woken again for the same commit when CI finishes", async () => {
+  const readme = await read("README.md");
+  const routes = JSON.parse(readme.match(/```json\n\s*(\[\n\s+\{\n\s+"id": "ai-review"[\s\S]*?)```/)[1]);
+  const byId = Object.fromEntries(routes.map((route) => [route.id, route]));
+  assert.equal(byId["ai-review-draft"].event, "pull_request");
+  assert.equal(byId["ai-review-draft"].draftsOnly, true);
+  assert.equal(byId["ai-review-draft"].wakeGroup, byId["ai-review"].wakeGroup);
+  assert.ok(!byId["ai-review-draft"].actions.includes("ready_for_review"));
+  const { body } = frontmatter(await read("agents/reviewer/AGENTS.md"));
+  assert.match(body, /do not wait for CI or mention its absence/);
+});
