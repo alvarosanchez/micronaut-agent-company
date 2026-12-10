@@ -14,7 +14,7 @@ Versions 1 to 3 ran a feature-delivery pipeline on synced Paperclip issues. Vers
 
 | Agent | Adapter | Wakes for | Writes to GitHub |
 | --- | --- | --- | --- |
-| Reviewer | `codex_local`, `cli` engine, `gpt-6.2-astra`, high effort | CI finished on an open, non-draft human pull request; a comment that mentions the App | One review with inline findings, the `AI review` check on the App's own pull requests, a raised `risk-tier:` label |
+| Reviewer | `codex_local`, `cli` engine, `gpt-6.2-astra`, high effort | A push to a draft human pull request (no CI wait); CI finished on an open, non-draft human pull request it has not reviewed at that commit; a comment that mentions the App | One review with inline findings, the `AI review` check on the App's own pull requests, a raised `risk-tier:` label |
 | QA Engineer | `codex_local`, `cli` engine, `gpt-6.2-sol`, medium effort | A `type:` label from the issue-type workflow on a maintainer's issue; `status: acknowledged` from a maintainer on an external issue; the reporter's reply on an issue awaiting feedback | One triage comment, `status:` and `closed:` labels, closing questions, duplicates and already-fixed reports, a failing reproduction test on `cliponaut/issue-<issue>` |
 | Engineer | `claude_local`, `cli` engine, `claude-opus-5-5`, medium effort, confined to its workspace and the review cache | `status: validated` on an issue; CI, reviews and comments on its own pull requests | Commits on `cliponaut/issue-<issue>`, one pull request to the fix branch, replies to reviews |
 | Security Reviewer | `claude_local`, `cli` engine, `claude-fable-5-2`, high effort, on the Engineer's Claude subscription, confined to its workspace | A pull request opened, reopened, marked ready or pushed to in one of the four private security repositories; a comment there that mentions the App | One review with inline findings on the security fix |
@@ -91,7 +91,20 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
        "repositories": ["micronaut-projects/*"],
        "excludedAuthors": ["micronaut-build"],
        "excludedLabels": ["type: merge-up"],
+       "wakeGroup": "ai-review",
        "backlogPerDay": 3
+     },
+     {
+       "id": "ai-review-draft",
+       "event": "pull_request",
+       "actions": ["opened", "synchronize", "reopened", "converted_to_draft"],
+       "agentId": "<reviewer agent id>",
+       "skipPrivateRepositories": true,
+       "repositories": ["micronaut-projects/*"],
+       "excludedAuthors": ["cliponaut[bot]", "renovate[bot]", "dependabot[bot]", "micronaut-build"],
+       "excludedLabels": ["type: merge-up"],
+       "draftsOnly": true,
+       "wakeGroup": "ai-review"
      },
      {
        "id": "ai-review-own",
@@ -254,6 +267,8 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
      }
    ]
    ```
+
+   `ai-review-draft` and `wakeGroup` (plugin 0.49) give drafts their AI review on every push, without waiting for CI, which skips drafts. The review automation's `markReady` marks a draft ready once that review approves its head and it targets a release branch, which starts CI; the shared `wakeGroup` keeps `ai-review` from reviewing the same commit again when that CI finishes. A draft stacked on another pull request's branch stays a draft until it is retargeted. Pull requests opened ready still get CI first and the review after it.
 
    The Reviewer's comment routes leave the Engineer's pull requests to the Engineer, and `pullRequestsOnly` (plugin 0.41) keeps them off plain issues, where the Reviewer has nothing to do. `followUp` (plugin 0.41) lets maintainers talk to the agents without mentioning them: any comment from a person with write access on a pull request the Reviewer already reviewed, or an issue the QA Engineer or the Engineer already commented on, wakes that agent, which reads it as a maintainer's direction within its rules and writes nothing when the comment is not for it. A mention of the App still works on any item. `follow-up-triage` takes issues that are not validated (an issue awaiting feedback stays with `triage-feedback`), and `follow-up-fix` validated ones, such as an issue where the Engineer stopped to ask a maintainer which branch a fix belongs on. A review with inline comments, or a reply in a review thread, arrives as one `pull_request_review` event, so the Engineer needs no route for single review comments. Maintainers' issues need no `status: acknowledged`: the `type:` label starts triage, and only external issues wait for a maintainer's acknowledgement. `addLabels` (plugin 0.31) marks an issue `status: in progress` as soon as the plugin wakes the QA Engineer or the Engineer on it, so people see that Cliponaut is on it (GitHub Apps cannot be assignees); the QA Engineer removes it when its triage ends, and the Engineer keeps it while its pull request is open. `backlogPerDay` (plugin 0.25) feeds open items that predate the routes a few a day, newest first; the excluded `status:` labels keep issues that were already triaged out of it. The QA and Engineer routes cover every public repository of micronaut-projects; the pilot on micronaut-serialization ended on 2026-12-09. Subscribe the App to *Issues* and *Pull request review* events too. Every route but the Security Reviewer's sets `skipPrivateRepositories`: the review and triage scripts and the build sandbox read repositories through anonymous public clones, so they cannot work on private ones. The Security Reviewer's routes list its four private repositories by name, and the plugin config lists the same four in `githubReadTokenRepositoriesByCompanyId` (`{ "<company id>": ["micronaut-projects/micronaut-core-security", ...] }`), so the plugin mirrors them; no other repository is mirrored. `approve-fork-ci` wakes the Reviewer when a first-time contributor's fork CI waits for approval: it approves the runs when the plugin's fixed gate and its own reading of the diff find nothing that could do harm in CI, and otherwise asks the code owners in one comment.
 
