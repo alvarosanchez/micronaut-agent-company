@@ -130,10 +130,11 @@ test("the Reviewer's verdict is its review, and the \"AI review\" check only on 
   }
 });
 
-test("every agent runs one at a time in a sandbox", async () => {
+test("agents run one at a time (the Reviewer two) in a sandbox", async () => {
   const paperclip = YAML.parse(await read(".paperclip.yaml"));
   for (const [slug, agent] of Object.entries(paperclip.agents)) {
-    assert.equal(agent.runtime.heartbeat.maxConcurrentRuns, 1, `${slug} runs one at a time to save credits`);
+    const expectedRuns = slug === "reviewer" ? 2 : 1;
+    assert.equal(agent.runtime.heartbeat.maxConcurrentRuns, expectedRuns, `${slug} runs ${expectedRuns} at a time to save credits`);
     assert.equal(agent.adapter.config.engine, "cli", slug);
     if (agent.adapter.type === "codex_local") {
       assert.equal(agent.adapter.config.dangerouslyBypassApprovalsAndSandbox, false, `${slug} stays in Codex's own sandbox`);

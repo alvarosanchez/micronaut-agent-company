@@ -20,7 +20,7 @@ Versions 1 to 3 ran a feature-delivery pipeline on synced Paperclip issues. Vers
 | Security Reviewer | `claude_local`, `cli` engine, `claude-fable-5-2`, high effort, on the Engineer's Claude subscription, confined to its workspace | A pull request opened, reopened, marked ready or pushed to in one of the four private security repositories; a comment there that mentions the App | One review with inline findings on the security fix |
 | Steward | `codex_local`, `cli` engine, `gpt-6.2-sol`, medium effort | The `weekly-steward-report` routine, Mondays 08:00 Europe/Madrid | Closes abandoned feedback requests and external pull requests, requeues stalled agent work once, reminds the person a stalled item waits on |
 
-All run one at a time (`maxConcurrentRuns: 1`).
+All run one at a time (`maxConcurrentRuns: 1`), except the Reviewer, which runs two reviews at a time.
 
 ## What the Steward does
 
@@ -73,8 +73,8 @@ The Reviewer runs the container's `codex` in Codex's own `workspace-write` sandb
 1. Import a release of the package with Paperclip's own CLI, from any machine with Node 24 and a board login to the instance:
 
    ```bash
-   npx paperclipai company import alvarosanchez/micronaut-agent-company --ref v4.0.0 --target new --dry-run
-   npx paperclipai company import alvarosanchez/micronaut-agent-company --ref v4.0.0 --target new
+   npx paperclipai company import micronaut-projects/micronaut-agent-company --ref v4.0.0 --target new --dry-run
+   npx paperclipai company import micronaut-projects/micronaut-agent-company --ref v4.0.0 --target new
    ```
 
 2. In the plugin's settings for the company, choose **GitHub App** access and enter the Cliponaut App's ID and private key.
@@ -327,14 +327,39 @@ The template `micronaut-repro:jdk25` holds Temurin JDK 25 in `/opt/jdk` and a Gr
 
 ## Updating
 
-The package is the source of truth; no plugin syncs it. After a release, apply it to the live company through Paperclip's board import API. The CLI's `company import --target existing --collision replace` does not work for this: it uses the safe import route, which refuses `replace` for an existing company (HTTP 403).
+Every merge to `main` releases the next patch (set `nextVersion` in `package.json` for a new minor or major). On Cliponaut, a systemd timer installs new releases of this package and of the paperclip-github-plugin by itself.
+
+### Automatic deploys
+
+`autodeploy/` holds the timer. Every 15 minutes `autodeploy.py`, running as `ubuntu` on the Paperclip host, compares the plugin version Paperclip runs with npm's `latest` (once it is 10 minutes old) and the company version it last installed with this repository's latest GitHub release. When either is newer it:
+
+1. Waits until no agent run is running (up to 40 minutes, otherwise it tries again on the next tick), so no run loses a tool call midway. Queued runs don't block it.
+2. Backs up what it changes to `~/backups/autodeploy/`: the plugin record and its company config, or every agent with its `AGENTS.md`.
+3. Plugin: `POST /api/plugins/<id>/upgrade`, then checks that the plugin is `ready` and healthy on the new version.
+4. Company: previews the import and stops unless it only updates existing agents and reports no errors (a new agent needs grants, routes and secrets wired by hand). Then imports with `replace`, and does the fix-ups below for every agent. Then it checks all of them.
+5. On any failure it rolls back: the plugin to the previous version, or the company to the previous release with every agent's adapter config, runtime config and `AGENTS.md` put back from the backup. A version that failed twice is skipped until a newer one is released.
+
+Install or update it from a checkout on the host:
+
+```bash
+cd autodeploy
+sudo ./install.sh <company version that is live now>
+sudo -u ubuntu python3 /opt/cliponaut-autodeploy/autodeploy.py --config /etc/cliponaut-autodeploy.json --status
+journalctl -u cliponaut-autodeploy --since today
+```
+
+`--dry-run` reports what would be installed and previews a company import without applying it. The settings are in `/etc/cliponaut-autodeploy.json` (see `example.json`); `deployPlugin` or `deployCompany` set to `false` pauses one of them. The state (live company version and failed attempts) is in `~/.local/state/cliponaut-autodeploy/state.json`.
+
+### Importing by hand
+
+The package is the source of truth; no plugin syncs it. To apply a release yourself, use Paperclip's board import API. The CLI's `company import --target existing --collision replace` does not work for this: it uses the safe import route, which refuses `replace` for an existing company (HTTP 403).
 
 Preview first, with a board API key of an instance admin. Run it on the Paperclip host against the local port (`PAPERCLIP_URL=http://127.0.0.1:3200` on Cliponaut): Cloudflare in front of the public URL blocks most non-browser clients.
 
 ```bash
 curl -sS -X POST "$PAPERCLIP_URL/api/companies/import/preview" \
   -H "Authorization: Bearer $PAPERCLIP_BOARD_KEY" -H 'Content-Type: application/json' \
-  -d '{"source":{"type":"github","url":"https://github.com/alvarosanchez/micronaut-agent-company/tree/v<version>"},
+  -d '{"source":{"type":"github","url":"https://github.com/micronaut-projects/micronaut-agent-company/tree/v<version>"},
        "target":{"mode":"existing_company","companyId":"<company id>"},
        "include":{"company":true,"agents":true,"skills":true},
        "agents":"all","collisionStrategy":"replace"}'
@@ -342,10 +367,11 @@ curl -sS -X POST "$PAPERCLIP_URL/api/companies/import/preview" \
 
 Check that the preview only updates the agents and skills you expect, then send the same body to `/api/companies/import`.
 
-Then fix up each updated agent by hand; Paperclip 2026.1117 gets two things wrong on an import into an existing company:
+Then fix up each updated agent (`autodeploy.py` does this); Paperclip gets these wrong on an import into an existing company:
 
 - It clears the managed-instructions fields of the agent's adapter config (`instructionsBundleMode` `managed`, `instructionsEntryFile` `AGENTS.md`, `instructionsRootPath`, `instructionsFilePath`). Note them before the import and set them back afterwards.
 - It does not replace an `AGENTS.md` that already exists. Write the package's `agents/<agent>/AGENTS.md`, without its frontmatter, through Paperclip's revision API: `PUT /api/agents/<agent id>/instructions-bundle/file` with the bundle's current revision as `baseRevisionId`.
+- It can drop the agent's `env` (the Claude agents' `CLAUDE_CODE_OAUTH_TOKEN` secret binding) and keys the package doesn't set; put them back as they were.
 
 Check the agent's instructions in the Paperclip UI afterwards: an agent left on the old `AGENTS.md` keeps the previous release's behaviour.
 

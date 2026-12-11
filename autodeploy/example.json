@@ -1,0 +1,18 @@
+{
+  "paperclipUrl": "http://127.0.0.1:3200",
+  "authFile": "/home/ubuntu/.paperclip-cli/auth.json",
+  "authKey": "https://cliponaut.micronaut.fun",
+  "companyId": "68c88b48-ac36-46c0-aab9-1f5be789ae75",
+  "pluginId": "bc7a7271-7db6-4e0c-b7da-e961c9f81c3b",
+  "pluginPackage": "paperclip-github-plugin",
+  "companyRepository": "micronaut-projects/micronaut-agent-company",
+  "stateFile": "/home/ubuntu/.local/state/cliponaut-autodeploy/state.json",
+  "backupDir": "/home/ubuntu/backups/autodeploy",
+  "lockFile": "/home/ubuntu/.local/state/cliponaut-autodeploy/lock",
+  "minReleaseAgeMinutes": 10,
+  "maxWaitMinutes": 40,
+  "pollSeconds": 20,
+  "maxAttempts": 2,
+  "deployPlugin": true,
+  "deployCompany": true
+}

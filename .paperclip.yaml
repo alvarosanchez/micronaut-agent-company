@@ -21,7 +21,8 @@ agents:
         graceSec: 20
     runtime:
       heartbeat:
-        maxConcurrentRuns: 1
+        # Two reviews at a time (Álvaro, 2026-12-10).
+        maxConcurrentRuns: 2
   qa-engineer:
     adapter:
       type: codex_local
