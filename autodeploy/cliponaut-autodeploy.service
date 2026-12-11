@@ -1,0 +1,15 @@
+[Unit]
+Description=Install new paperclip-github-plugin and Micronaut Agent Company releases on Paperclip
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+Group=ubuntu
+Environment=HOME=/home/ubuntu
+ExecStart=/usr/bin/python3 /opt/cliponaut-autodeploy/autodeploy.py --config /etc/cliponaut-autodeploy.json
+# Waiting for a quiet moment takes at most maxWaitMinutes (40) before the installs.
+TimeoutStartSec=90min
+NoNewPrivileges=true
+PrivateTmp=true
