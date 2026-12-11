@@ -1,7 +1,7 @@
 {
   "name": "micronaut-agent-company",
-  "version": "4.0.59",
-  "nextVersion": "4.0.60",
+  "version": "4.0.60",
+  "nextVersion": "4.0.61",
   "private": true,
   "description": "Event-driven Paperclip company for AI review, issue triage and bug fixes in Micronaut repositories.",
   "license": "MIT",
